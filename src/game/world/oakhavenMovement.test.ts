@@ -31,3 +31,18 @@ test('NPC interaction range uses world-space distance', () => {
   assert.equal(isWithinWorldInteractionRange(0, 0, 3, 4, 4.9), false);
   assert.equal(isWithinWorldInteractionRange(0, 0, 3, 4, -1), false);
 });
+
+test('Oakhaven first-journey objective advances from Elder Mara to the old bell', async () => {
+  const { getOakhavenObjective, canRingOakhavenBell } = await import('./oakhavenQuest');
+  const start = { elderMaraMet: false, oldBellRung: false };
+  assert.equal(getOakhavenObjective(start).title, 'Find Elder Mara');
+  assert.equal(canRingOakhavenBell(start), false);
+
+  const metElder = { elderMaraMet: true, oldBellRung: false };
+  assert.equal(getOakhavenObjective(metElder).title, 'Ring the old bell');
+  assert.equal(canRingOakhavenBell(metElder), true);
+
+  const complete = { elderMaraMet: true, oldBellRung: true };
+  assert.equal(getOakhavenObjective(complete).complete, true);
+  assert.equal(canRingOakhavenBell(complete), false);
+});
