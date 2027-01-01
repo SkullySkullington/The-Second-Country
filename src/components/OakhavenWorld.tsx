@@ -366,15 +366,34 @@ function createPerson(
   face.castShadow = true;
   head.add(face);
 
-  const hairBack = new THREE.Mesh(new THREE.SphereGeometry(0.5, 20, 16), hair);
-  hairBack.position.set(0, 0.09, 0.12);
-  hairBack.scale.set(1.02, 0.94, 0.9);
+  const hairBack = new THREE.Mesh(new THREE.SphereGeometry(0.45, 20, 16), hair);
+  hairBack.position.set(0, 0.045, 0.105);
+  hairBack.scale.set(0.98, 0.88, 0.82);
   head.add(hairBack);
 
-  const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.53, 24, 18), hair);
-  hairCap.position.set(0, 0.2, 0.015);
-  hairCap.scale.set(1.03, 0.77, 0.98);
+  const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.51, 24, 18), hair);
+  hairCap.position.set(0, 0.18, 0.015);
+  hairCap.scale.set(1.0, 0.67, 0.91);
   head.add(hairCap);
+
+  const backLocks = [
+    [-0.31, -0.19, 0.28, 0.19, 0.27, 0.18],
+    [-0.12, -0.27, 0.31, 0.16, 0.3, 0.16],
+    [0.12, -0.27, 0.31, 0.16, 0.3, 0.16],
+    [0.31, -0.19, 0.28, 0.19, 0.27, 0.18],
+  ];
+  backLocks.forEach(([x, y, z, sx, sy, sz], index) => {
+    const lock = new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 12), hair);
+    lock.position.set(x, y, z);
+    lock.scale.set(sx / 0.3, sy / 0.3, sz / 0.3);
+    lock.rotation.z = index < 2 ? -0.16 : 0.16;
+    head.add(lock);
+  });
+
+  const hairBand = new THREE.Mesh(new THREE.TorusGeometry(0.43, 0.024, 6, 28), gold);
+  hairBand.rotation.x = Math.PI / 2;
+  hairBand.position.set(0, -0.18, 0.02);
+  head.add(hairBand);
 
   const fringePositions = [
     [-0.29, 0.12, -0.355, 0.24, 0.22, 0.22],
@@ -568,7 +587,7 @@ function createBramble(): BrambleRig {
 
   const body = new THREE.Mesh(new THREE.SphereGeometry(0.68, 22, 18), moss);
   body.position.set(0, 0.72, 0.08);
-  body.scale.set(1.12, 0.78, 1.12);
+  body.scale.set(1.06, 0.72, 1.0);
   body.castShadow = true;
   body.receiveShadow = true;
   root.add(body);
@@ -643,6 +662,14 @@ function createBramble(): BrambleRig {
   head.add(new THREE.Mesh(new THREE.TubeGeometry(smileCurve, 8, 0.009, 5, false), ink));
   root.add(head);
 
+  const leafCollar = new THREE.Mesh(
+    new THREE.TorusGeometry(0.34, 0.07, 8, 24),
+    bellyMat
+  );
+  leafCollar.rotation.x = Math.PI / 2;
+  leafCollar.position.set(0, 1.03, -0.2);
+  root.add(leafCollar);
+
   const makeLeaf = (
     parent: THREE.Group,
     x: number,
@@ -699,9 +726,10 @@ function createBramble(): BrambleRig {
   tail.position.set(0, 0.76, 0.68);
   const tailShape = new THREE.Mesh(new THREE.SphereGeometry(0.38, 16, 12), deepMoss);
   tailShape.position.set(0, 0.08, 0.22);
-  tailShape.scale.set(0.62, 0.62, 1.45);
+  tailShape.scale.set(0.58, 0.58, 1.28);
   tail.add(tailShape);
-  makeLeaf(tail, 0, 0.18, 0.56, 0, 0.9, leafMat);
+  makeLeaf(tail, -0.08, 0.16, 0.52, -0.14, 1.12, leafMat);
+  makeLeaf(tail, 0.12, 0.2, 0.58, 0.34, 0.82, leafMat);
   root.add(tail);
 
   const seedGlow = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 1), glowMat);
@@ -787,7 +815,7 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#a9c9d0');
     scene.fog = new THREE.Fog('#b9d2cb', 58, 128);
-    const camera = new THREE.PerspectiveCamera(47, host.clientWidth / host.clientHeight, 0.1, 180);
+    const camera = new THREE.PerspectiveCamera(43, host.clientWidth / host.clientHeight, 0.1, 180);
     const initialCameraPose = getOakhavenCameraTargets(
       { x: 0, y: terrainHeight(0, 15), z: 15 },
       { x: 0, z: -1 }
@@ -1060,6 +1088,7 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
     );
     const cameraLookTargetDesired = new THREE.Vector3();
     const cameraDirection = new THREE.Vector3(0, 0, -1);
+    const desiredCameraDirection = new THREE.Vector3(0, 0, -1);
     const movement = new THREE.Vector3();
     const clock = new THREE.Clock();
 
@@ -1100,7 +1129,7 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
         if (isWalkableWorldPosition(player.root.position.x, nextZ, colliders)) player.root.position.z = nextZ;
         player.root.position.y = terrainHeight(player.root.position.x, player.root.position.z);
         player.root.rotation.y = Math.atan2(desired.x, -desired.z);
-        cameraDirection.set(desired.x, 0, desired.z).normalize();
+        desiredCameraDirection.set(desired.x, 0, desired.z).normalize();
         walkTime += delta * (sprinting ? 13 : 9);
       } else {
         walkTime += delta * 2;
@@ -1168,6 +1197,10 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
         if (cloud.position.x > 45) cloud.position.x = -45;
       });
 
+      cameraDirection.lerp(
+        desiredCameraDirection,
+        1 - Math.exp(-delta * 2.4)
+      ).normalize();
       const cameraPose = getOakhavenCameraTargets(
         player.root.position,
         { x: cameraDirection.x, z: cameraDirection.z }
