@@ -643,195 +643,6 @@ function createPerson(
 
   return { root, leftArm, rightArm, leftLeg, rightLeg, cape };
 }
-interface BrambleRig {
-  root: THREE.Group;
-  body: THREE.Mesh;
-  tail: THREE.Group;
-}
-
-function createBramble(): BrambleRig {
-  const root = new THREE.Group();
-  const moss = new THREE.MeshStandardMaterial({ color: '#668d58', roughness: 0.96 });
-  const deepMoss = new THREE.MeshStandardMaterial({ color: '#416849', roughness: 0.98 });
-  const lightMoss = new THREE.MeshStandardMaterial({ color: '#a3bc70', roughness: 0.94 });
-  const bellyMat = new THREE.MeshStandardMaterial({ color: '#e4d7a7', roughness: 0.96 });
-  const ink = new THREE.MeshStandardMaterial({ color: '#26392e', roughness: 0.8 });
-  const eyeWhite = new THREE.MeshStandardMaterial({ color: '#fff7e8', roughness: 0.6 });
-  const iris = new THREE.MeshStandardMaterial({ color: '#66503b', roughness: 0.5 });
-  const leafMat = new THREE.MeshStandardMaterial({ color: '#86a95c', roughness: 0.96, side: THREE.DoubleSide });
-  const leafVeinMat = new THREE.MeshStandardMaterial({ color: '#d2d99a', roughness: 0.9 });
-  const glowMat = new THREE.MeshStandardMaterial({
-    color: '#f8e4a1',
-    emissive: '#f4c96c',
-    emissiveIntensity: 1.1,
-    roughness: 0.34,
-  });
-
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.68, 22, 18), moss);
-  body.position.set(0, 0.72, 0.08);
-  body.scale.set(1.06, 0.72, 1.0);
-  body.castShadow = true;
-  body.receiveShadow = true;
-  root.add(body);
-
-  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.44, 18, 14), bellyMat);
-  belly.position.set(0, 0.66, -0.42);
-  belly.scale.set(0.84, 0.78, 0.34);
-  root.add(belly);
-
-  const head = new THREE.Group();
-  head.position.set(0, 1.31, -0.32);
-  const headShape = new THREE.Mesh(new THREE.SphereGeometry(0.46, 22, 18), lightMoss);
-  headShape.scale.set(1.08, 0.95, 0.9);
-  headShape.castShadow = true;
-  head.add(headShape);
-
-  [-1, 1].forEach((side) => {
-    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 10), bellyMat);
-    cheek.position.set(side * 0.25, -0.14, -0.31);
-    cheek.scale.set(1, 0.72, 0.5);
-    head.add(cheek);
-
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 12), eyeWhite);
-    eye.position.set(side * 0.18, 0.055, -0.405);
-    eye.scale.set(0.9, 1.08, 0.42);
-    head.add(eye);
-
-    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.067, 14, 12), iris);
-    pupil.position.set(side * 0.18, 0.045, -0.455);
-    pupil.scale.set(0.9, 1.08, 0.5);
-    head.add(pupil);
-
-    const pupilInk = new THREE.Mesh(new THREE.SphereGeometry(0.038, 12, 10), ink);
-    pupilInk.position.set(side * 0.18, 0.04, -0.485);
-    head.add(pupilInk);
-
-    const sparkle = new THREE.Mesh(
-      new THREE.SphereGeometry(0.024, 10, 8),
-      new THREE.MeshBasicMaterial({ color: '#ffffff' })
-    );
-    sparkle.position.set(side * 0.18 - 0.025, 0.082, -0.51);
-    head.add(sparkle);
-
-    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.21, 0.68, 6), deepMoss);
-    ear.position.set(side * 0.37, 0.39, 0.01);
-    ear.rotation.z = side * -0.34;
-    ear.rotation.x = 0.12;
-    ear.castShadow = true;
-    head.add(ear);
-
-    const innerEar = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.48, 6), bellyMat);
-    innerEar.position.set(side * 0.36, 0.35, -0.115);
-    innerEar.rotation.z = side * -0.34;
-    innerEar.rotation.x = 0.12;
-    head.add(innerEar);
-  });
-
-  const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.19, 16, 12), bellyMat);
-  muzzle.position.set(0, -0.18, -0.45);
-  muzzle.scale.set(1.15, 0.72, 0.7);
-  head.add(muzzle);
-
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), ink);
-  nose.position.set(0, -0.1, -0.58);
-  head.add(nose);
-
-  const smileCurve = new THREE.QuadraticBezierCurve3(
-    new THREE.Vector3(-0.065, -0.255, -0.55),
-    new THREE.Vector3(0, -0.3, -0.58),
-    new THREE.Vector3(0.065, -0.255, -0.55)
-  );
-  head.add(new THREE.Mesh(new THREE.TubeGeometry(smileCurve, 8, 0.009, 5, false), ink));
-  root.add(head);
-
-  const leafCollar = new THREE.Mesh(
-    new THREE.TorusGeometry(0.34, 0.07, 8, 24),
-    bellyMat
-  );
-  leafCollar.rotation.x = Math.PI / 2;
-  leafCollar.position.set(0, 1.03, -0.2);
-  root.add(leafCollar);
-
-  const makeLeaf = (
-    parent: THREE.Group,
-    x: number,
-    y: number,
-    z: number,
-    rotation: number,
-    scale: number,
-    color: THREE.Material
-  ) => {
-    const shape = new THREE.Shape();
-    shape.moveTo(0, 0);
-    shape.quadraticCurveTo(0.23, 0.28, 0.05, 0.62);
-    shape.quadraticCurveTo(0, 0.68, -0.05, 0.62);
-    shape.quadraticCurveTo(-0.23, 0.28, 0, 0);
-    const leafGroup = new THREE.Group();
-    leafGroup.position.set(x, y, z);
-    leafGroup.rotation.z = rotation;
-    leafGroup.scale.setScalar(scale);
-    const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape, 10), color);
-    leafGroup.add(mesh);
-
-    const veinCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, 0.03, 0.012),
-      new THREE.Vector3(0, 0.3, 0.012),
-      new THREE.Vector3(0, 0.58, 0.012),
-    ]);
-    leafGroup.add(new THREE.Mesh(new THREE.TubeGeometry(veinCurve, 8, 0.012, 4, false), leafVeinMat));
-    parent.add(leafGroup);
-  };
-
-  const crown = new THREE.Group();
-  crown.position.set(0, 1.68, -0.26);
-  makeLeaf(crown, -0.2, 0, 0, -0.5, 0.72, leafMat);
-  makeLeaf(crown, 0.02, 0.05, 0.015, 0.08, 0.82, leafMat);
-  makeLeaf(crown, 0.22, 0, 0, 0.48, 0.68, leafMat);
-  root.add(crown);
-
-  [-1, 1].forEach((side) => {
-    [-1, 1].forEach((frontBack) => {
-      const leg = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 12), deepMoss);
-      leg.position.set(side * 0.46, 0.29, frontBack * 0.37 - 0.04);
-      leg.scale.set(0.85, 0.95, 1.12);
-      leg.castShadow = true;
-      root.add(leg);
-
-      const paw = new THREE.Mesh(new THREE.SphereGeometry(0.18, 14, 12), moss);
-      paw.position.set(side * 0.46, 0.2, frontBack * 0.37 - 0.12);
-      paw.scale.set(1.05, 0.62, 1.25);
-      root.add(paw);
-    });
-  });
-
-  const tail = new THREE.Group();
-  tail.position.set(0, 0.82, 0.94);
-  const tailShape = new THREE.Mesh(new THREE.SphereGeometry(0.38, 16, 12), deepMoss);
-  tailShape.position.set(0, 0.08, 0.22);
-  tailShape.scale.set(0.58, 0.58, 1.28);
-  tail.add(tailShape);
-  makeLeaf(tail, -0.08, 0.16, 0.52, -0.14, 1.12, leafMat);
-  makeLeaf(tail, 0.12, 0.2, 0.58, 0.34, 0.82, leafMat);
-  root.add(tail);
-
-  const seedGlow = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 1), glowMat);
-  seedGlow.position.set(0, 2.12, -0.22);
-  root.add(seedGlow);
-
-  const flecks = new THREE.Group();
-  [-1, 1].forEach((side) => {
-    const fleck = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), goldMaterial());
-    fleck.position.set(side * 0.39, 0.88, -0.36);
-    flecks.add(fleck);
-  });
-  root.add(flecks);
-
-  return { root, body, tail };
-}
-
-function goldMaterial(): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({ color: '#dfc77d', roughness: 0.52, metalness: 0.08 });
-}
 function getElderMaraDialogue(progress: OakhavenProgress): string {
   if (!progress.elderMaraMet) {
     return '“The old bell has forgotten its morning song. Follow the lane to the hilltop, Linden. Perhaps you can remind it how to sing.”';
@@ -858,6 +669,7 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
   const [dialogueMessage, setDialogueMessage] = useState('');
   const [webglError, setWebglError] = useState(false);
   const [playerAssetError, setPlayerAssetError] = useState(false);
+  const [companionAssetError, setCompanionAssetError] = useState(false);
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -1183,9 +995,74 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
       }
     );
 
-    const bramble = createBramble();
+    // Bramble is a real CC0 skinned creature with its own expressive clip set.
+    const bramble = { root: new THREE.Group() };
     bramble.root.position.set(-1.35, terrainHeight(-1.35, 16.2), 16.2);
+    bramble.root.scale.setScalar(2.4);
     scene.add(bramble.root);
+
+    let brambleMixer: THREE.AnimationMixer | null = null;
+    let activeBrambleAction: THREE.AnimationAction | null = null;
+    let activeBrambleActionName = '';
+    const brambleActions = new Map<string, THREE.AnimationAction>();
+    const playBrambleAnimation = (name: string) => {
+      const action = brambleActions.get(name);
+      if (!action || activeBrambleActionName === name) return;
+      action.reset();
+      action.enabled = true;
+      action.setEffectiveTimeScale(1);
+      action.setEffectiveWeight(1);
+      action.fadeIn(activeBrambleAction ? 0.2 : 0.08).play();
+      activeBrambleAction?.fadeOut(0.2);
+      activeBrambleAction = action;
+      activeBrambleActionName = name;
+    };
+
+    const brambleLoader = new GLTFLoader();
+    brambleLoader.load(
+      \`\${import.meta.env.BASE_URL}assets/characters/bramble.glb\`,
+      (gltf) => {
+        if (disposed) {
+          gltf.scene.traverse((object) => {
+            const mesh = object as THREE.Mesh;
+            if (mesh.geometry) mesh.geometry.dispose();
+            if (mesh.material) {
+              const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+              materials.forEach((item) => item.dispose());
+            }
+          });
+          return;
+        }
+
+        gltf.scene.traverse((object) => {
+          const mesh = object as THREE.Mesh;
+          if (mesh.isMesh) {
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+          }
+        });
+        bramble.root.add(gltf.scene);
+        brambleMixer = new THREE.AnimationMixer(gltf.scene);
+        gltf.animations.forEach((clip) => {
+          const name = clip.name.trim().toLowerCase();
+          const action = brambleMixer!.clipAction(clip);
+          if (['idle', 'move', 'run'].includes(name)) {
+            action.setLoop(THREE.LoopRepeat, Infinity);
+          } else {
+            action.setLoop(THREE.LoopOnce, 1);
+            action.clampWhenFinished = true;
+          }
+          brambleActions.set(name, action);
+        });
+        playBrambleAnimation('idle');
+        setCompanionAssetError(false);
+      },
+      undefined,
+      (error) => {
+        console.error('Unable to load Bramble CC0 companion model.', error);
+        if (!disposed) setCompanionAssetError(true);
+      }
+    );
 
     const npc = createPerson('#8b765c', '#d3bd89', '#d5c4a0', '#d6aa87', true);
     npc.root.position.set(9, terrainHeight(9, -24), -24);
@@ -1341,17 +1218,21 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
       playPlayerAnimation(desiredAnimation);
       playerMixer?.update(delta);
 
-      // The companion trails to Linden's left and behind his +Z-facing rig.
-      const companionOffset = new THREE.Vector3(-1.15, 0, -1.25).applyAxisAngle(
+      // Bramble follows on Linden's left, using the real companion locomotion clips.
+      const companionOffset = new THREE.Vector3(1.15, 0, -1.35).applyAxisAngle(
         new THREE.Vector3(0, 1, 0),
         player.root.rotation.y
       );
       const companionTarget = player.root.position.clone().add(companionOffset);
       companionTarget.y = terrainHeight(companionTarget.x, companionTarget.z);
+      const companionDistance = bramble.root.position.distanceTo(companionTarget);
+      const companionMoving = companionDistance > 0.18 && !dialogueRef.current;
+      playBrambleAnimation(
+        companionMoving ? (keys.has('shift') ? 'run' : 'move') : 'idle'
+      );
       bramble.root.position.lerp(companionTarget, 1 - Math.pow(0.0005, delta));
-      bramble.root.rotation.y = player.root.rotation.y + Math.PI;
-      bramble.body.position.y = 0.72 + Math.sin(worldTime * 4.2) * 0.045;
-      bramble.tail.rotation.x = -0.18 + Math.sin(worldTime * 5.4) * 0.24;
+      bramble.root.rotation.y = player.root.rotation.y;
+      brambleMixer?.update(delta);
 
       const isNearby = isWithinWorldInteractionRange(
         player.root.position.x,
@@ -1477,6 +1358,16 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
   return (
     <div className="fixed inset-0 z-[80] bg-[#b7c9b4] text-[#30271c]" role="dialog" aria-modal="true" aria-label="Explore the Oakhaven 3D world">
       <div ref={hostRef} className="absolute inset-0 overflow-hidden">
+        {companionAssetError && (
+          <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#26352d]/95 p-6 text-center text-[#f8edcf]">
+            <div className="max-w-md rounded-2xl border border-[#dfc58d]/50 bg-[#17231e]/90 p-7">
+              <h2 className="font-display text-2xl font-bold">Bramble's companion model could not load</h2>
+              <p className="mt-2 text-sm text-[#d9d0b9]">The free CC0 companion file was not available. Reload after the asset sync succeeds; the game will not substitute the old primitive creature.</p>
+              <button onClick={onClose} className="mt-5 rounded-lg bg-[#d7b66f] px-5 py-2 text-sm font-bold text-[#30271c]">Return to the map</button>
+            </div>
+          </div>
+        )}
+
         {playerAssetError && (
           <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#26352d]/95 p-6 text-center text-[#f8edcf]">
             <div className="max-w-md rounded-2xl border border-[#dfc58d]/50 bg-[#17231e]/90 p-7">

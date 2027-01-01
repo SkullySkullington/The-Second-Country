@@ -11,7 +11,7 @@ The guiding goal is to make the world feel like a place to inhabit: readable mov
 - Familiar feeding, stat growth, metamorphosis, and party progression.
 - Spellbook, rune tracing, alchemy, errands, and exploration rewards.
 - Oakhaven town, kingdom building, life jobs, and the Hearthstrider walking-house sanctuary.
-- First 3D world slice: Oakhaven Meadow, with an imported CC0-skinned-and-animated Linden character, Bramble following, Elder Mara, and the persistent **Ring the Old Bell** first-journey objective.
+- First 3D world slice: Oakhaven Meadow, with imported CC0-skinned-and-animated Linden and Bramble characters, Elder Mara, and the persistent **Ring the Old Bell** first-journey objective.
 
 ## Run locally
 
@@ -22,7 +22,7 @@ npm install
 npm run dev
 ~~~
 
-Vite serves the app at http://localhost:3000. Before dev/build, a script fetches the free CC0 Linden GLB and verifies its pinned SHA-256. No accounts, paid APIs, or asset credits are required. Run `npm run assets:fetch` to refresh/check the character file explicitly.
+Vite serves the app at http://localhost:3000. Before dev/build, a script fetches the free CC0 Linden and Bramble GLBs and verifies both pinned SHA-256 digests. No accounts, paid APIs, or asset credits are required. Run `npm run assets:fetch` to refresh/check the character file explicitly.
 
 ## Play online with GitHub Pages
 
@@ -63,8 +63,8 @@ GitHub Actions runs tests, type-checking, and the production build on pushes and
 
 - `src/App.tsx` — application screen flow, save state, and gameplay actions.
 - `src/components/WorldMapView.tsx` — world-map hub and entry points to the game systems.
-- `src/components/OakhavenWorld.tsx` — the first Three.js Oakhaven scene, its world UI, imported animated Linden GLB, NPC/companion actors, and camera integration.
-- `scripts/fetch-cc0-character.mjs` — fetches and SHA-256 verifies Linden's CC0 character asset before dev/build.
+- `src/components/OakhavenWorld.tsx` — the first Three.js Oakhaven scene, its world UI, imported animated Linden and Bramble GLBs, the NPC actor, and camera integration.
+- `scripts/fetch-cc0-character.mjs` — fetches and SHA-256 verifies Linden's and Bramble's CC0 GLB assets before dev/build.
 - `src/components/BattleArena.tsx` — combat simulation, rendering, and combat HUD.
 - `src/game/` — combat rules, progression, story data, persistence, regions, familiars, kingdom systems, and tests.
 - `src/game/world/` — isolated world movement, quest rules, camera-follow math, and unit tests.
@@ -73,4 +73,4 @@ GitHub Actions runs tests, type-checking, and the production build on pushes and
 
 Build one cohesive, testable gameplay loop at a time. A new location should have purposeful navigation, collision, meaningful interactions, feedback, and a clear objective. A new system should connect to progression and persistence rather than exist as a standalone menu. Existing saves must remain readable as the save model evolves.
 
-The Oakhaven player now uses a real skinned CC0 character model with seven included animation clips; it is fetched by a SHA-pinned script and included in production builds. Elder Mara and Bramble are still procedural and remain the next model-replacement targets. The environment also still needs authored models and stronger hand-painted textures. The next quality gates are hands-on desktop and touch playtesting, replacing the remaining procedural actors, refining animation blending, and measuring performance on lower-powered devices.
+The Oakhaven player and Bramble companion now use real skinned CC0 models with seven and eleven animation clips respectively; both are fetched by a SHA-pinned script and included in production builds. Bramble now uses an animated moss-and-clover creature model; Elder Mara remains procedural and is the next model-replacement target. The environment also still needs authored models and stronger hand-painted textures. The next quality gates are hands-on desktop and touch playtesting, replacing the remaining procedural actors, refining animation blending, and measuring performance on lower-powered devices.
