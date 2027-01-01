@@ -241,6 +241,15 @@ export interface BloomwalkerState {
   clothWoven: number;
 }
 
+
+export interface OakhavenProgress {
+  elderMaraMet: boolean;
+  oldBellRung: boolean;
+  foundMoonpetals?: boolean;
+  readSignpost?: boolean;
+  madeWellWish?: boolean;
+}
+
 export interface SaveData {
   level: number;
   xp: number;
@@ -275,6 +284,7 @@ export interface SaveData {
   equippedAllyId: string | null;
   kingdom: KingdomState;
   bloomwalker: BloomwalkerState;
+  oakhavenProgress: OakhavenProgress;
   seenTutorials: string[];
   muted: boolean;
 }

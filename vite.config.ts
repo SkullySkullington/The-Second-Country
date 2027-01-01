@@ -6,6 +6,9 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
+    // GitHub Pages hosts this repository beneath /The-Second-Country/.
+    // Local development and non-Pages builds continue to use the site root.
+    base: process.env.GITHUB_PAGES === 'true' ? '/The-Second-Country/' : '/',
     plugins: [
       react(),
       tailwindcss(),

@@ -273,6 +273,7 @@ test('getMeritPerks unlocks Glim Magnet, Sage Focus, and Master Tamer at 4/8/12 
       mealsSimmered: 0,
       clothWoven: 0,
     },
+    oakhavenProgress: { elderMaraMet: false, oldBellRung: false },
     seenTutorials: [],
     muted: false,
   });
