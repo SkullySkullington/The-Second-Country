@@ -36,14 +36,77 @@ const WORLD_LIMIT = 43;
 
 function terrainHeight(x: number, z: number): number {
   return (
-    Math.sin(x * 0.105) * 0.22 +
-    Math.cos(z * 0.082) * 0.2 +
-    Math.sin((x + z) * 0.047) * 0.16
+    Math.sin(x * 0.082) * 0.34 +
+    Math.cos(z * 0.068) * 0.31 +
+    Math.sin((x + z) * 0.041) * 0.22
   );
 }
 
 function material(color: string, roughness = 0.92): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({ color, roughness, metalness: 0 });
+}
+
+
+function createPaintedTexture(
+  palette: string[],
+  repeatX: number,
+  repeatY: number,
+  initialSeed: number
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const context = canvas.getContext('2d');
+  if (context) {
+    context.fillStyle = '#fffdf3';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    let seed = initialSeed;
+    const random = () => {
+      seed = (seed * 9301 + 49297) % 233280;
+      return seed / 233280;
+    };
+
+    for (let i = 0; i < 1450; i += 1) {
+      const x = random() * canvas.width;
+      const y = random() * canvas.height;
+      const radiusX = 1.5 + random() * 13;
+      const radiusY = 1 + random() * 7;
+      context.globalAlpha = 0.12 + random() * 0.16;
+      context.fillStyle = palette[Math.floor(random() * palette.length)];
+      context.beginPath();
+      context.ellipse(x, y, radiusX, radiusY, (random() - 0.5) * 1.2, 0, Math.PI * 2);
+      context.fill();
+    }
+
+    for (let i = 0; i < 230; i += 1) {
+      context.globalAlpha = 0.08 + random() * 0.12;
+      context.strokeStyle = palette[Math.floor(random() * palette.length)];
+      context.lineWidth = 0.7 + random() * 2.2;
+      context.lineCap = 'round';
+      const x = random() * canvas.width;
+      const y = random() * canvas.height;
+      context.beginPath();
+      context.moveTo(x, y);
+      context.quadraticCurveTo(
+        x + (random() - 0.5) * 16,
+        y + (random() - 0.5) * 12,
+        x + (random() - 0.5) * 28,
+        y + (random() - 0.5) * 20
+      );
+      context.stroke();
+    }
+    context.globalAlpha = 1;
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(repeatX, repeatY);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  return texture;
 }
 
 function addRibbon(
@@ -78,9 +141,22 @@ function addRibbon(
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
+  const ribbonTexture = width > 1
+    ? createPaintedTexture(
+        ['#bca783', '#d7c49f', '#8f7654', '#efe0bc'],
+        1,
+        1,
+        71
+      )
+    : null;
   const mesh = new THREE.Mesh(
     geometry,
-    new THREE.MeshStandardMaterial({ color, roughness: 1, side: THREE.DoubleSide })
+    new THREE.MeshStandardMaterial({
+      color,
+      map: ribbonTexture ?? undefined,
+      roughness: 1,
+      side: THREE.DoubleSide
+    })
   );
   mesh.receiveShadow = true;
   scene.add(mesh);
@@ -376,17 +452,17 @@ function createPerson(
   hairCap.scale.set(1.0, 0.67, 0.91);
   head.add(hairCap);
 
-  const backLocks = [
-    [-0.31, -0.19, 0.28, 0.19, 0.27, 0.18],
-    [-0.12, -0.27, 0.31, 0.16, 0.3, 0.16],
-    [0.12, -0.27, 0.31, 0.16, 0.3, 0.16],
-    [0.31, -0.19, 0.28, 0.19, 0.27, 0.18],
+  const backTufts = [
+    { x: -0.23, y: -0.25, z: 0.29, tilt: -0.2, scale: 0.9 },
+    { x: 0, y: -0.28, z: 0.34, tilt: 0, scale: 1.0 },
+    { x: 0.23, y: -0.25, z: 0.29, tilt: 0.2, scale: 0.9 },
   ];
-  backLocks.forEach(([x, y, z, sx, sy, sz], index) => {
-    const lock = new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 12), hair);
-    lock.position.set(x, y, z);
-    lock.scale.set(sx / 0.3, sy / 0.3, sz / 0.3);
-    lock.rotation.z = index < 2 ? -0.16 : 0.16;
+  backTufts.forEach((tuft) => {
+    const lock = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.52, 7), hair);
+    lock.position.set(tuft.x, tuft.y, tuft.z);
+    lock.rotation.x = Math.PI;
+    lock.rotation.z = tuft.tilt;
+    lock.scale.set(0.9, tuft.scale, 0.82);
     head.add(lock);
   });
 
@@ -856,9 +932,19 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
     groundGeometry.setAttribute('color', new THREE.Float32BufferAttribute(groundColors, 3));
     groundGeometry.rotateX(-Math.PI / 2);
     groundGeometry.computeVertexNormals();
+    const meadowTexture = createPaintedTexture(
+      ['#8aa66b', '#b4bd78', '#d9cf9b', '#668d5c', '#f3e7bd'],
+      28,
+      28,
+      19
+    );
     const ground = new THREE.Mesh(
       groundGeometry,
-      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 })
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        map: meadowTexture,
+        roughness: 1
+      })
     );
     ground.receiveShadow = true;
     scene.add(ground);
@@ -913,9 +999,9 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
     addLantern(scene, -0.8, -9.5);
     addLantern(scene, 5.5, -23.5);
 
-    const grassGeometry = new THREE.ConeGeometry(0.055, 0.34, 4);
-    const grassMaterial = material('#89a568');
-    const grass = new THREE.InstancedMesh(grassGeometry, grassMaterial, 520);
+    const grassGeometry = new THREE.ConeGeometry(0.075, 0.5, 4);
+    const grassMaterial = material('#829d5b');
+    const grass = new THREE.InstancedMesh(grassGeometry, grassMaterial, 760);
     const dummy = new THREE.Object3D();
     let seed = 19;
     const random = () => {
@@ -924,7 +1010,7 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
     };
     const roadPoints = pathCurve.getPoints(60);
     let grassIndex = 0;
-    while (grassIndex < 520) {
+    while (grassIndex < 760) {
       const x = (random() - 0.5) * 78;
       const z = (random() - 0.5) * 78;
       const alongPath = roadPoints.some((p) => Math.hypot(p.x - x, p.z - z) < 2.3);
@@ -932,7 +1018,7 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
       if (alongPath || nearHouse || Math.hypot(x, z - 15) < 2.3) continue;
       dummy.position.set(x, terrainHeight(x, z) + 0.14, z);
       dummy.rotation.set(0, random() * Math.PI, (random() - 0.5) * 0.22);
-      const size = 0.6 + random() * 0.9;
+      const size = 0.68 + random() * 0.95;
       dummy.scale.set(size, size, size);
       dummy.updateMatrix();
       grass.setMatrixAt(grassIndex, dummy.matrix);
@@ -941,20 +1027,39 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
     grass.instanceMatrix.needsUpdate = true;
     scene.add(grass);
 
-    const flowerGeometry = new THREE.SphereGeometry(0.065, 8, 6);
-    const flowerMaterial = new THREE.MeshStandardMaterial({ color: '#f5e4ac', roughness: 0.65 });
-    const flowers = new THREE.InstancedMesh(flowerGeometry, flowerMaterial, 76);
+    const flowerGeometry = new THREE.SphereGeometry(0.075, 9, 7);
+    const flowerMaterial = new THREE.MeshStandardMaterial({ color: '#f6e5b0', roughness: 0.72 });
+    const flowers = new THREE.InstancedMesh(flowerGeometry, flowerMaterial, 280);
+    const flowerCenterGeometry = new THREE.SphereGeometry(0.045, 8, 6);
+    const flowerCenterMaterial = new THREE.MeshStandardMaterial({ color: '#dba44e', roughness: 0.7 });
+    const flowerCenters = new THREE.InstancedMesh(flowerCenterGeometry, flowerCenterMaterial, 56);
     const flowerDummy = new THREE.Object3D();
-    for (let i = 0; i < 76; i += 1) {
+    const flowerCenterDummy = new THREE.Object3D();
+    for (let i = 0; i < 56; i += 1) {
       const x = (random() - 0.5) * 58;
       const z = (random() - 0.5) * 58;
-      flowerDummy.position.set(x, terrainHeight(x, z) + 0.11, z);
-      flowerDummy.scale.set(1, 0.55, 1);
-      flowerDummy.updateMatrix();
-      flowers.setMatrixAt(i, flowerDummy.matrix);
+      const flowerY = terrainHeight(x, z) + 0.16;
+      for (let petal = 0; petal < 5; petal += 1) {
+        const angle = (Math.PI * 2 * petal) / 5;
+        flowerDummy.position.set(
+          x + Math.cos(angle) * 0.09,
+          flowerY,
+          z + Math.sin(angle) * 0.09
+        );
+        flowerDummy.rotation.set(0, -angle, 0);
+        flowerDummy.scale.set(0.86, 0.58, 1);
+        flowerDummy.updateMatrix();
+        flowers.setMatrixAt(i * 5 + petal, flowerDummy.matrix);
+      }
+      flowerCenterDummy.position.set(x, flowerY + 0.025, z);
+      flowerCenterDummy.scale.setScalar(0.95);
+      flowerCenterDummy.updateMatrix();
+      flowerCenters.setMatrixAt(i, flowerCenterDummy.matrix);
     }
     flowers.instanceMatrix.needsUpdate = true;
+    flowerCenters.instanceMatrix.needsUpdate = true;
     scene.add(flowers);
+    scene.add(flowerCenters);
 
     const cloudParts: THREE.Group[] = [];
     for (let i = 0; i < 5; i += 1) {
