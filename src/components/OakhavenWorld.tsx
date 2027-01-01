@@ -696,7 +696,7 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
     npc.root.position.set(9, terrainHeight(9, -24), -24);
     npc.root.rotation.y = Math.PI * 0.78;
     scene.add(npc.root);
-    colliders.push({ x: -16, z: -22, radius: 3.4 }, { x: 19, z: -29, radius: 3.4 });
+    colliders.push({ x: 9, z: -24, radius: 0.82 });
 
     const targetMarker = new THREE.Mesh(
       new THREE.RingGeometry(0.42, 0.58, 32),
