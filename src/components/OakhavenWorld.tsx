@@ -1,0 +1,843 @@
+import { useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { ArrowLeft, Footprints, MessageCircle, Sparkles } from 'lucide-react';
+import { sound } from '../game/audio';
+
+interface OakhavenWorldProps {
+  onClose: () => void;
+}
+
+interface PersonRig {
+  root: THREE.Group;
+  leftArm: THREE.Group;
+  rightArm: THREE.Group;
+  leftLeg: THREE.Group;
+  rightLeg: THREE.Group;
+  cape: THREE.Mesh;
+}
+
+interface Collider {
+  x: number;
+  z: number;
+  radius: number;
+}
+
+const WORLD_LIMIT = 43;
+
+function terrainHeight(x: number, z: number): number {
+  return (
+    Math.sin(x * 0.105) * 0.22 +
+    Math.cos(z * 0.082) * 0.2 +
+    Math.sin((x + z) * 0.047) * 0.16
+  );
+}
+
+function material(color: string, roughness = 0.92): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({ color, roughness, metalness: 0 });
+}
+
+function addRibbon(
+  scene: THREE.Scene,
+  curve: THREE.CatmullRomCurve3,
+  width: number,
+  color: string,
+  lift: number
+): THREE.Mesh {
+  const segments = 160;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  for (let i = 0; i <= segments; i += 1) {
+    const t = i / segments;
+    const point = curve.getPointAt(t);
+    const tangent = curve.getTangentAt(t);
+    const side = new THREE.Vector3(tangent.z, 0, -tangent.x).normalize();
+    const left = point.clone().addScaledVector(side, width / 2);
+    const right = point.clone().addScaledVector(side, -width / 2);
+    left.y = terrainHeight(left.x, left.z) + lift;
+    right.y = terrainHeight(right.x, right.z) + lift;
+    positions.push(left.x, left.y, left.z, right.x, right.y, right.z);
+    uvs.push(0, t * 18, 1, t * 18);
+    if (i < segments) {
+      const a = i * 2;
+      indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const mesh = new THREE.Mesh(
+    geometry,
+    new THREE.MeshStandardMaterial({ color, roughness: 1, side: THREE.DoubleSide })
+  );
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+  return mesh;
+}
+
+function addTree(
+  scene: THREE.Scene,
+  x: number,
+  z: number,
+  scale: number,
+  phase: number,
+  colliders: Collider[],
+  windParts: THREE.Group[]
+): void {
+  const tree = new THREE.Group();
+  tree.position.set(x, terrainHeight(x, z), z);
+  tree.scale.setScalar(scale);
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.19, 0.3, 2.4, 7),
+    material('#765038')
+  );
+  trunk.position.y = 1.05;
+  trunk.castShadow = true;
+  tree.add(trunk);
+
+  const crown = new THREE.Group();
+  crown.position.y = 2.35;
+  const greens = ['#527d4b', '#668c55', '#77985e', '#456f47'];
+  const clusters = [
+    { x: 0, y: 0.55, z: 0, s: 1.18 },
+    { x: -0.65, y: 0.2, z: 0.08, s: 0.78 },
+    { x: 0.62, y: 0.28, z: -0.08, s: 0.8 },
+    { x: 0.05, y: 0.2, z: 0.58, s: 0.72 },
+    { x: -0.08, y: 1.05, z: -0.12, s: 0.7 },
+  ];
+  clusters.forEach((cluster, index) => {
+    const leaves = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(1, 1),
+      material(greens[(index + Math.floor(phase * 10)) % greens.length])
+    );
+    leaves.position.set(cluster.x, cluster.y, cluster.z);
+    leaves.scale.set(cluster.s, cluster.s * 0.88, cluster.s);
+    leaves.castShadow = true;
+    crown.add(leaves);
+  });
+  crown.rotation.z = phase * 0.03;
+  tree.add(crown);
+  windParts.push(crown);
+  scene.add(tree);
+  colliders.push({ x, z, radius: 1.05 * scale });
+}
+
+function addCottage(
+  scene: THREE.Scene,
+  x: number,
+  z: number,
+  wallColor: string,
+  roofColor: string,
+  colliders: Collider[]
+): void {
+  const house = new THREE.Group();
+  house.position.set(x, terrainHeight(x, z), z);
+  const walls = new THREE.Mesh(new THREE.BoxGeometry(5.4, 3.2, 4.5), material(wallColor));
+  walls.position.y = 1.62;
+  walls.castShadow = true;
+  walls.receiveShadow = true;
+  house.add(walls);
+
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(4.35, 2.5, 4), material(roofColor));
+  roof.position.y = 4.32;
+  roof.rotation.y = Math.PI / 4;
+  roof.castShadow = true;
+  house.add(roof);
+
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.8, 0.12), material('#68452f'));
+  door.position.set(0, 0.92, -2.3);
+  house.add(door);
+
+  const doorKnob = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8), material('#dcae55', 0.48));
+  doorKnob.position.set(0.28, 0.94, -2.39);
+  house.add(doorKnob);
+
+  [-1.65, 1.65].forEach((windowX) => {
+    const windowFrame = new THREE.Mesh(
+      new THREE.BoxGeometry(0.88, 0.9, 0.14),
+      material('#77563a')
+    );
+    windowFrame.position.set(windowX, 2.05, -2.31);
+    house.add(windowFrame);
+    const glass = new THREE.Mesh(
+      new THREE.BoxGeometry(0.63, 0.65, 0.04),
+      new THREE.MeshStandardMaterial({
+        color: '#a8c4bb',
+        emissive: '#526f5c',
+        emissiveIntensity: 0.16,
+        roughness: 0.3,
+      })
+    );
+    glass.position.set(windowX, 2.05, -2.4);
+    house.add(glass);
+  });
+
+  const chimney = new THREE.Mesh(
+    new THREE.BoxGeometry(0.7, 1.6, 0.7),
+    material('#9b7652')
+  );
+  chimney.position.set(1.45, 4.25, 0.25);
+  chimney.castShadow = true;
+  house.add(chimney);
+  scene.add(house);
+  colliders.push({ x, z, radius: 3.4 });
+}
+
+function addBellTower(scene: THREE.Scene, x: number, z: number, colliders: Collider[]): void {
+  const tower = new THREE.Group();
+  tower.position.set(x, terrainHeight(x, z), z);
+  const base = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.1, 2.45, 8, 8),
+    material('#b6a58a')
+  );
+  base.position.y = 4;
+  base.castShadow = true;
+  base.receiveShadow = true;
+  tower.add(base);
+
+  const trim = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.18, 2.18, 0.32, 8),
+    material('#8f7a5d')
+  );
+  trim.position.y = 6.7;
+  tower.add(trim);
+
+  const roof = new THREE.Mesh(
+    new THREE.ConeGeometry(2.45, 3.1, 8),
+    material('#536b59')
+  );
+  roof.position.y = 9.4;
+  roof.castShadow = true;
+  tower.add(roof);
+
+  const opening = new THREE.Mesh(
+    new THREE.BoxGeometry(1.1, 1.45, 0.13),
+    material('#3f4d44')
+  );
+  opening.position.set(0, 6.2, -2.06);
+  tower.add(opening);
+
+  const bell = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.23, 0.5, 0.75, 12),
+    new THREE.MeshStandardMaterial({ color: '#c69b45', metalness: 0.62, roughness: 0.34 })
+  );
+  bell.position.set(0, 6.08, -1.7);
+  tower.add(bell);
+
+  const clapper = new THREE.Mesh(
+    new THREE.SphereGeometry(0.12, 8, 8),
+    material('#6e4c27', 0.6)
+  );
+  clapper.position.set(0, 5.55, -1.7);
+  tower.add(clapper);
+  scene.add(tower);
+  colliders.push({ x, z, radius: 2.8 });
+}
+
+function addLantern(scene: THREE.Scene, x: number, z: number): void {
+  const post = new THREE.Group();
+  post.position.set(x, terrainHeight(x, z), z);
+  const stem = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.075, 0.11, 2.5, 8),
+    material('#694a2f')
+  );
+  stem.position.y = 1.25;
+  post.add(stem);
+  const cap = new THREE.Mesh(
+    new THREE.BoxGeometry(0.72, 0.16, 0.72),
+    material('#62472d')
+  );
+  cap.position.y = 2.65;
+  post.add(cap);
+  const glass = new THREE.Mesh(
+    new THREE.BoxGeometry(0.48, 0.62, 0.48),
+    new THREE.MeshStandardMaterial({
+      color: '#f6d98e',
+      emissive: '#f6b94e',
+      emissiveIntensity: 1.15,
+      transparent: true,
+      opacity: 0.82,
+    })
+  );
+  glass.position.y = 2.25;
+  post.add(glass);
+  const glow = new THREE.PointLight('#ffcb70', 0.7, 6);
+  glow.position.y = 2.25;
+  post.add(glow);
+  scene.add(post);
+}
+
+function createPerson(
+  coatColor: string,
+  trimColor: string,
+  hairColor: string,
+  skinColor: string,
+  elderly = false
+): PersonRig {
+  const root = new THREE.Group();
+  const coat = material(coatColor);
+  const trim = material(trimColor);
+  const hair = material(hairColor);
+  const skin = material(skinColor);
+  const dark = material('#463b32');
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.58, 16, 14), coat);
+  body.position.y = 1.47;
+  body.scale.set(0.88, 1.22, 0.72);
+  body.castShadow = true;
+  root.add(body);
+
+  const collar = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), trim);
+  collar.position.set(0, 1.9, -0.02);
+  collar.scale.set(1.15, 0.55, 0.82);
+  root.add(collar);
+
+  const cape = new THREE.Mesh(new THREE.SphereGeometry(0.58, 12, 10), trim);
+  cape.position.set(0, 1.34, 0.3);
+  cape.scale.set(0.92, 1.14, 0.33);
+  cape.castShadow = true;
+  root.add(cape);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.37, 16, 14), skin);
+  head.position.y = 2.43;
+  head.castShadow = true;
+  root.add(head);
+
+  const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.39, 14, 10), hair);
+  hairCap.position.set(0, 2.63, 0.04);
+  hairCap.scale.set(1.06, 0.68, 1.02);
+  root.add(hairCap);
+
+  const fringe = new THREE.Mesh(new THREE.SphereGeometry(0.23, 12, 8), hair);
+  fringe.position.set(0, 2.58, -0.29);
+  fringe.scale.set(1.25, 0.42, 0.45);
+  root.add(fringe);
+
+  [-1, 1].forEach((side) => {
+    const lock = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), hair);
+    lock.position.set(side * 0.31, 2.43, -0.04);
+    lock.scale.set(0.82, 1.15, 0.9);
+    root.add(lock);
+  });
+
+  if (elderly) {
+    const bun = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), hair);
+    bun.position.set(0, 2.53, 0.32);
+    root.add(bun);
+  }
+
+  const leftArm = new THREE.Group();
+  leftArm.position.set(-0.49, 1.88, 0);
+  const leftSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 0.72, 9), coat);
+  leftSleeve.position.y = -0.36;
+  leftSleeve.rotation.z = -0.12;
+  leftSleeve.castShadow = true;
+  leftArm.add(leftSleeve);
+  const leftHand = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), skin);
+  leftHand.position.set(-0.02, -0.76, -0.02);
+  leftArm.add(leftHand);
+  root.add(leftArm);
+
+  const rightArm = new THREE.Group();
+  rightArm.position.set(0.49, 1.88, 0);
+  const rightSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 0.72, 9), coat);
+  rightSleeve.position.y = -0.36;
+  rightSleeve.rotation.z = 0.12;
+  rightSleeve.castShadow = true;
+  rightArm.add(rightSleeve);
+  const rightHand = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), skin);
+  rightHand.position.set(0.02, -0.76, -0.02);
+  rightArm.add(rightHand);
+  root.add(rightArm);
+
+  const leftLeg = new THREE.Group();
+  leftLeg.position.set(-0.23, 0.78, 0);
+  const leftBoot = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.68, 9), dark);
+  leftBoot.position.y = -0.32;
+  leftBoot.castShadow = true;
+  leftLeg.add(leftBoot);
+  const leftFoot = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), dark);
+  leftFoot.position.set(0, -0.64, -0.11);
+  leftFoot.scale.set(1.05, 0.6, 1.35);
+  leftLeg.add(leftFoot);
+  root.add(leftLeg);
+
+  const rightLeg = new THREE.Group();
+  rightLeg.position.set(0.23, 0.78, 0);
+  const rightBoot = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.68, 9), dark);
+  rightBoot.position.y = -0.32;
+  rightBoot.castShadow = true;
+  rightLeg.add(rightBoot);
+  const rightFoot = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), dark);
+  rightFoot.position.set(0, -0.64, -0.11);
+  rightFoot.scale.set(1.05, 0.6, 1.35);
+  rightLeg.add(rightFoot);
+  root.add(rightLeg);
+
+  return { root, leftArm, rightArm, leftLeg, rightLeg, cape };
+}
+
+export function OakhavenWorld({ onClose }: OakhavenWorldProps) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  const nearbyRef = useRef(false);
+  const dialogueRef = useRef(false);
+  const [canTalk, setCanTalk] = useState(false);
+  const [dialogueOpen, setDialogueOpen] = useState(false);
+  const [webglError, setWebglError] = useState(false);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return undefined;
+
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    } catch {
+      setWebglError(true);
+      return undefined;
+    }
+
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.65));
+    renderer.setSize(host.clientWidth, host.clientHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    renderer.domElement.className = 'absolute inset-0 h-full w-full outline-none';
+    renderer.domElement.setAttribute('aria-label', 'Three-dimensional Oakhaven meadow. Use WASD or arrow keys to walk, click the ground to move, and press E near Elder Mara to speak.');
+    renderer.domElement.tabIndex = 0;
+    host.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#c7d8d0');
+    scene.fog = new THREE.Fog('#c7d8d0', 45, 112);
+    const camera = new THREE.PerspectiveCamera(51, host.clientWidth / host.clientHeight, 0.1, 160);
+    camera.position.set(0, 6.2, 24);
+
+    const hemisphere = new THREE.HemisphereLight('#e9f3e8', '#6f6b50', 2.05);
+    scene.add(hemisphere);
+    const sun = new THREE.DirectionalLight('#fff0cf', 3.0);
+    sun.position.set(-22, 32, 18);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.left = -40;
+    sun.shadow.camera.right = 40;
+    sun.shadow.camera.top = 40;
+    sun.shadow.camera.bottom = -40;
+    sun.shadow.bias = -0.00025;
+    scene.add(sun);
+
+    const groundGeometry = new THREE.PlaneGeometry(100, 100, 92, 92);
+    const groundPositions = groundGeometry.attributes.position as THREE.BufferAttribute;
+    const groundColors: number[] = [];
+    const low = new THREE.Color('#74915e');
+    const high = new THREE.Color('#8ea56c');
+    for (let i = 0; i < groundPositions.count; i += 1) {
+      const x = groundPositions.getX(i);
+      const z = -groundPositions.getY(i);
+      const height = terrainHeight(x, z);
+      groundPositions.setZ(i, height);
+      const variation = Math.max(0, Math.min(1, (Math.sin(x * 0.19 + z * 0.09) + 1) * 0.5));
+      const shade = low.clone().lerp(high, variation * 0.52 + (height + 0.6) * 0.12);
+      groundColors.push(shade.r, shade.g, shade.b);
+    }
+    groundGeometry.setAttribute('color', new THREE.Float32BufferAttribute(groundColors, 3));
+    groundGeometry.rotateX(-Math.PI / 2);
+    groundGeometry.computeVertexNormals();
+    const ground = new THREE.Mesh(
+      groundGeometry,
+      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 })
+    );
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    const pathCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, terrainHeight(0, 15), 15),
+      new THREE.Vector3(-1.4, terrainHeight(-1.4, 5), 5),
+      new THREE.Vector3(-1.1, terrainHeight(-1.1, -6), -6),
+      new THREE.Vector3(2.6, terrainHeight(2.6, -16), -16),
+      new THREE.Vector3(7.2, terrainHeight(7.2, -27), -27),
+      new THREE.Vector3(8.5, terrainHeight(8.5, -36), -36),
+    ]);
+    addRibbon(scene, pathCurve, 3.25, '#bca783', 0.055);
+    addRibbon(scene, pathCurve, 0.12, '#d7c49f', 0.085);
+
+    const distantHills = [
+      [-39, -32, 15, 7, 10, '#8ba477'],
+      [-34, 2, 16, 8, 13, '#79966f'],
+      [37, -31, 18, 9, 13, '#839d76'],
+      [38, 10, 17, 8, 12, '#92a778'],
+      [0, -48, 25, 10, 14, '#8ba17b'],
+    ];
+    distantHills.forEach((item) => {
+      const hill = new THREE.Mesh(
+        new THREE.SphereGeometry(1, 18, 14),
+        material(item[5] as string)
+      );
+      hill.position.set(item[0] as number, -1.6, item[1] as number);
+      hill.scale.set(item[2] as number, item[3] as number, item[4] as number);
+      hill.receiveShadow = true;
+      scene.add(hill);
+    });
+
+    const colliders: Collider[] = [];
+    const windParts: THREE.Group[] = [];
+    const treeAnchors: Array<[number, number, number]> = [
+      [-15, 15, 1.15], [-24, 10, 1.35], [18, 13, 1.2], [28, 6, 1.45],
+      [-29, -4, 1.15], [29, -11, 1.25], [-27, -23, 1.45], [27, -28, 1.4],
+      [-17, -34, 1.25], [20, -39, 1.3], [-37, -29, 1.1], [37, -2, 1.25],
+      [-38, 15, 1.25], [39, 19, 1.15], [-11, -12, 0.95], [16, -8, 0.9],
+      [-20, 1, 1.1], [24, -20, 0.95], [-34, -15, 1.0], [34, -35, 1.1],
+      [-8, 27, 1.4], [10, 28, 1.25], [31, 26, 1.25], [-30, 28, 1.3],
+    ];
+    treeAnchors.forEach((anchor, index) => {
+      addTree(scene, anchor[0], anchor[1], anchor[2], index * 0.71, colliders, windParts);
+    });
+
+    addCottage(scene, -16, -22, '#d6bd91', '#8c6246', colliders);
+    addCottage(scene, 19, -29, '#c7b48d', '#6f7651', colliders);
+    addBellTower(scene, 8.5, -39, colliders);
+    addLantern(scene, -2.3, 5.5);
+    addLantern(scene, -0.8, -9.5);
+    addLantern(scene, 5.5, -23.5);
+
+    const grassGeometry = new THREE.ConeGeometry(0.055, 0.34, 4);
+    const grassMaterial = material('#89a568');
+    const grass = new THREE.InstancedMesh(grassGeometry, grassMaterial, 520);
+    const dummy = new THREE.Object3D();
+    let seed = 19;
+    const random = () => {
+      seed = (seed * 9301 + 49297) % 233280;
+      return seed / 233280;
+    };
+    let grassIndex = 0;
+    while (grassIndex < 520) {
+      const x = (random() - 0.5) * 78;
+      const z = (random() - 0.5) * 78;
+      const alongPath = pathCurve.getPoints(60).some((p) => Math.hypot(p.x - x, p.z - z) < 2.3);
+      const nearHouse = (Math.hypot(x + 16, z + 22) < 5.2) || (Math.hypot(x - 19, z + 29) < 5.2);
+      if (alongPath || nearHouse || Math.hypot(x, z - 15) < 2.3) continue;
+      dummy.position.set(x, terrainHeight(x, z) + 0.14, z);
+      dummy.rotation.set(0, random() * Math.PI, (random() - 0.5) * 0.22);
+      const size = 0.6 + random() * 0.9;
+      dummy.scale.set(size, size, size);
+      dummy.updateMatrix();
+      grass.setMatrixAt(grassIndex, dummy.matrix);
+      grassIndex += 1;
+    }
+    grass.instanceMatrix.needsUpdate = true;
+    scene.add(grass);
+
+    const flowerGeometry = new THREE.SphereGeometry(0.065, 8, 6);
+    const flowerMaterial = new THREE.MeshStandardMaterial({ color: '#f5e4ac', roughness: 0.65 });
+    const flowers = new THREE.InstancedMesh(flowerGeometry, flowerMaterial, 76);
+    const flowerDummy = new THREE.Object3D();
+    for (let i = 0; i < 76; i += 1) {
+      const x = (random() - 0.5) * 58;
+      const z = (random() - 0.5) * 58;
+      flowerDummy.position.set(x, terrainHeight(x, z) + 0.11, z);
+      flowerDummy.scale.set(1, 0.55, 1);
+      flowerDummy.updateMatrix();
+      flowers.setMatrixAt(i, flowerDummy.matrix);
+    }
+    flowers.instanceMatrix.needsUpdate = true;
+    scene.add(flowers);
+
+    const cloudParts: THREE.Group[] = [];
+    for (let i = 0; i < 5; i += 1) {
+      const cloud = new THREE.Group();
+      const cloudMat = new THREE.MeshStandardMaterial({
+        color: '#fff9e9',
+        transparent: true,
+        opacity: 0.62,
+        roughness: 1,
+        depthWrite: false,
+      });
+      for (let j = 0; j < 4; j += 1) {
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), cloudMat);
+        puff.position.set(j * 1.12 - 1.7, Math.sin(j) * 0.28, 0);
+        puff.scale.set(1.5, 0.48 + (j % 2) * 0.16, 0.68);
+        cloud.add(puff);
+      }
+      cloud.position.set(-28 + i * 15, 18 + (i % 2) * 2, -35 - (i % 3) * 5);
+      cloudParts.push(cloud);
+      scene.add(cloud);
+    }
+
+    const player = createPerson('#587c68', '#d8bd7d', '#654632', '#e8bd93');
+    player.root.position.set(0, terrainHeight(0, 15), 15);
+    scene.add(player.root);
+
+    const npc = createPerson('#8b765c', '#d3bd89', '#d5c4a0', '#d6aa87', true);
+    npc.root.position.set(9, terrainHeight(9, -24), -24);
+    npc.root.rotation.y = Math.PI * 0.78;
+    scene.add(npc.root);
+    colliders.push({ x: -16, z: -22, radius: 3.4 }, { x: 19, z: -29, radius: 3.4 });
+
+    const targetMarker = new THREE.Mesh(
+      new THREE.RingGeometry(0.42, 0.58, 32),
+      new THREE.MeshBasicMaterial({ color: '#f4d27b', side: THREE.DoubleSide })
+    );
+    targetMarker.rotation.x = -Math.PI / 2;
+    targetMarker.position.y = 0.08;
+    targetMarker.visible = false;
+    scene.add(targetMarker);
+
+    const keys = new Set<string>();
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    const targetPoint = new THREE.Vector3();
+    let hasTarget = false;
+    let walkTime = 0;
+    let worldTime = 0;
+    let talkUiTimer = 0;
+    let frame = 0;
+
+    const canStandAt = (x: number, z: number) => {
+      if (Math.abs(x) > WORLD_LIMIT || z < -WORLD_LIMIT || z > 26) return false;
+      for (const collider of colliders) {
+        if (Math.hypot(x - collider.x, z - collider.z) < collider.radius + 0.48) return false;
+      }
+      return true;
+    };
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (dialogueRef.current) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const intersections = raycaster.intersectObject(ground, false);
+      if (!intersections.length) return;
+      targetPoint.copy(intersections[0].point);
+      targetPoint.x = THREE.MathUtils.clamp(targetPoint.x, -WORLD_LIMIT + 1, WORLD_LIMIT - 1);
+      targetPoint.z = THREE.MathUtils.clamp(targetPoint.z, -WORLD_LIMIT + 1, 25);
+      hasTarget = true;
+      targetMarker.position.set(targetPoint.x, terrainHeight(targetPoint.x, targetPoint.z) + 0.08, targetPoint.z);
+      targetMarker.visible = true;
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const key = event.key.toLowerCase();
+      if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key)) {
+        event.preventDefault();
+      }
+      if (key === 'escape') {
+        onCloseRef.current();
+        return;
+      }
+      if (key === 'e' && !event.repeat) {
+        if (dialogueRef.current) {
+          dialogueRef.current = false;
+          setDialogueOpen(false);
+        } else if (nearbyRef.current) {
+          dialogueRef.current = true;
+          setDialogueOpen(true);
+          sound.playPageTurn();
+        }
+        return;
+      }
+      if (!dialogueRef.current) keys.add(key);
+    };
+
+    const handleKeyUp = (event: KeyboardEvent) => keys.delete(event.key.toLowerCase());
+    const handleBlur = () => keys.clear();
+    renderer.domElement.addEventListener('pointerdown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('blur', handleBlur);
+
+    const resizeObserver = new ResizeObserver(() => {
+      if (!host.clientWidth || !host.clientHeight) return;
+      camera.aspect = host.clientWidth / host.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(host.clientWidth, host.clientHeight);
+    });
+    resizeObserver.observe(host);
+
+    const cameraOffset = new THREE.Vector3(0, 5.6, 9.8);
+    const cameraTarget = new THREE.Vector3();
+    const forward = new THREE.Vector3();
+    const movement = new THREE.Vector3();
+    const clock = new THREE.Clock();
+
+    const animate = () => {
+      frame = window.requestAnimationFrame(animate);
+      const delta = Math.min(clock.getDelta(), 0.04);
+      worldTime += delta;
+      const forwardInput = Number(keys.has('w') || keys.has('arrowup')) - Number(keys.has('s') || keys.has('arrowdown'));
+      const sideInput = Number(keys.has('d') || keys.has('arrowright')) - Number(keys.has('a') || keys.has('arrowleft'));
+      movement.set(sideInput, 0, -forwardInput);
+      if (movement.lengthSq() > 0) {
+        movement.normalize();
+        hasTarget = false;
+        targetMarker.visible = false;
+      }
+
+      let walking = movement.lengthSq() > 0;
+      let desired = movement.clone();
+      if (!walking && hasTarget) {
+        desired.set(targetPoint.x - player.root.position.x, 0, targetPoint.z - player.root.position.z);
+        if (desired.length() < 0.42) {
+          hasTarget = false;
+          targetMarker.visible = false;
+        } else {
+          desired.normalize();
+          walking = true;
+        }
+      }
+
+      if (walking && !dialogueRef.current) {
+        const sprinting = keys.has('shift');
+        const speed = sprinting ? 7.0 : 4.5;
+        const stepX = desired.x * speed * delta;
+        const stepZ = desired.z * speed * delta;
+        const nextX = player.root.position.x + stepX;
+        const nextZ = player.root.position.z + stepZ;
+        if (canStandAt(nextX, player.root.position.z)) player.root.position.x = nextX;
+        if (canStandAt(player.root.position.x, nextZ)) player.root.position.z = nextZ;
+        player.root.position.y = terrainHeight(player.root.position.x, player.root.position.z);
+        player.root.rotation.y = Math.atan2(desired.x, -desired.z);
+        walkTime += delta * (sprinting ? 13 : 9);
+      } else {
+        walkTime += delta * 2;
+      }
+
+      const swing = walking && !dialogueRef.current ? Math.sin(walkTime) * 0.58 : 0;
+      player.leftArm.rotation.x = -swing * 0.7;
+      player.rightArm.rotation.x = swing * 0.7;
+      player.leftLeg.rotation.x = swing;
+      player.rightLeg.rotation.x = -swing;
+      player.cape.rotation.x = Math.sin(worldTime * 2.3) * 0.035 + Math.abs(swing) * 0.04;
+
+      const npcDistance = Math.hypot(
+        player.root.position.x - npc.root.position.x,
+        player.root.position.z - npc.root.position.z
+      );
+      const isNearby = npcDistance < 3.25;
+      talkUiTimer += delta;
+      if (talkUiTimer > 0.12) {
+        talkUiTimer = 0;
+        if (nearbyRef.current !== isNearby) {
+          nearbyRef.current = isNearby;
+          setCanTalk(isNearby);
+        }
+      }
+
+      windParts.forEach((part, index) => {
+        part.rotation.z = Math.sin(worldTime * 0.7 + index) * 0.022;
+        part.rotation.x = Math.cos(worldTime * 0.55 + index * 0.4) * 0.018;
+      });
+      cloudParts.forEach((cloud, index) => {
+        cloud.position.x += delta * (0.22 + index * 0.025);
+        if (cloud.position.x > 45) cloud.position.x = -45;
+      });
+
+      const offset = cameraOffset.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), player.root.rotation.y);
+      const wantedCamera = player.root.position.clone().add(offset);
+      camera.position.lerp(wantedCamera, 1 - Math.pow(0.001, delta));
+      forward.set(0, 1.15, -3.1).applyAxisAngle(new THREE.Vector3(0, 1, 0), player.root.rotation.y);
+      cameraTarget.copy(player.root.position).add(forward);
+      camera.lookAt(cameraTarget);
+
+      renderer.render(scene, camera);
+    };
+    animate();
+
+    return () => {
+      window.cancelAnimationFrame(frame);
+      resizeObserver.disconnect();
+      renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', handleBlur);
+      scene.traverse((object) => {
+        const mesh = object as THREE.Mesh;
+        if (mesh.geometry) mesh.geometry.dispose();
+        if (mesh.material) {
+          const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+          materials.forEach((item) => {
+            const texture = (item as THREE.MeshStandardMaterial).map;
+            if (texture) texture.dispose();
+            item.dispose();
+          });
+        }
+      });
+      renderer.dispose();
+      renderer.domElement.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    dialogueRef.current = dialogueOpen;
+  }, [dialogueOpen]);
+
+  return (
+    <div className="fixed inset-0 z-[80] bg-[#b7c9b4] text-[#30271c]" role="dialog" aria-modal="true" aria-label="Explore the Oakhaven 3D world">
+      <div ref={hostRef} className="absolute inset-0 overflow-hidden">
+        {webglError && (
+          <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#26352d] p-6 text-center text-[#f8edcf]">
+            <div className="max-w-md rounded-2xl border border-[#dfc58d]/50 bg-[#17231e]/90 p-7">
+              <h2 className="font-display text-2xl font-bold">This world needs WebGL</h2>
+              <p className="mt-2 text-sm text-[#d9d0b9]">The browser could not create a hardware-accelerated 3D canvas. Enable WebGL in the browser and try again.</p>
+              <button onClick={onClose} className="mt-5 rounded-lg bg-[#d7b66f] px-5 py-2 text-sm font-bold text-[#30271c]">Return to the map</button>
+            </div>
+          </div>
+        )}
+
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-3 bg-gradient-to-b from-[#1d2b24]/80 to-transparent p-4 md:p-6">
+          <div className="flex items-start gap-3 text-[#fff5dc]">
+            <div className="mt-0.5 rounded-xl border border-[#f1d99a]/50 bg-[#293b2d]/75 p-2.5 shadow-lg">
+              <Footprints className="h-5 w-5 text-[#f4d78f]" />
+            </div>
+            <div>
+              <div className="font-display text-xl font-bold tracking-wide md:text-2xl">Oakhaven Meadow</div>
+              <div className="mt-0.5 text-xs text-[#f1e4c5] md:text-sm">The old lantern road · A living corner of the valley</div>
+            </div>
+          </div>
+          <button onClick={onClose} className="pointer-events-auto flex items-center gap-2 rounded-xl border border-[#f2dfae]/55 bg-[#25382d]/80 px-3 py-2 text-sm font-semibold text-[#fff5dc] shadow-lg transition hover:bg-[#40583d]">
+            <ArrowLeft className="h-4 w-4" />
+            <span className="hidden sm:inline">Back to map</span>
+          </button>
+        </div>
+
+        <div className="pointer-events-none absolute left-4 top-24 z-10 rounded-xl border border-[#e7d5a4]/50 bg-[#26372b]/72 px-3.5 py-3 text-[#fff4d9] shadow-lg backdrop-blur-sm md:left-6">
+          <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#e9cf8c]">A quiet morning</div>
+          <div className="mt-1 font-display text-lg font-semibold">Find Elder Mara</div>
+          <p className="mt-0.5 max-w-[190px] text-[11px] leading-relaxed text-[#e5dcc3]">Follow the winding lane toward the old bell tower.</p>
+        </div>
+
+        <div className="pointer-events-none absolute bottom-4 left-4 z-10 flex flex-wrap items-center gap-2 text-[11px] text-[#fff5dc] md:bottom-6 md:left-6">
+          <span className="rounded-lg border border-[#e7d5a4]/40 bg-[#24362b]/75 px-2.5 py-1.5 backdrop-blur-sm">WASD / Arrows · Walk</span>
+          <span className="rounded-lg border border-[#e7d5a4]/40 bg-[#24362b]/75 px-2.5 py-1.5 backdrop-blur-sm">Shift · Run</span>
+          <span className="rounded-lg border border-[#e7d5a4]/40 bg-[#24362b]/75 px-2.5 py-1.5 backdrop-blur-sm">Tap ground · Move</span>
+        </div>
+
+        {canTalk && !dialogueOpen && (
+          <div className="pointer-events-none absolute bottom-20 left-1/2 z-10 -translate-x-1/2 rounded-full border border-[#f4dfaa]/65 bg-[#28392b]/90 px-4 py-2 text-sm font-semibold text-[#fff3d3] shadow-xl">
+            <span className="inline-flex items-center gap-2"><MessageCircle className="h-4 w-4 text-[#f2d17f]" /> Press E to speak with Elder Mara</span>
+          </div>
+        )}
+
+        {dialogueOpen && (
+          <div className="absolute inset-x-4 bottom-5 z-20 mx-auto max-w-2xl rounded-2xl border-2 border-[#b48a4a]/75 bg-[#f4ead0]/95 p-4 shadow-[0_20px_55px_rgba(22,19,13,0.46)] backdrop-blur-md md:bottom-8 md:p-6">
+            <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-[#8b6b37]">
+              <Sparkles className="h-3.5 w-3.5" /> Oakhaven Square · Elder Mara
+            </div>
+            <p className="mt-2 font-display text-lg leading-relaxed text-[#34291d] md:text-xl">“There is no need to hurry, Linden. The valley has a way of telling its stories to those who walk its paths.”</p>
+            <div className="mt-4 flex justify-end">
+              <button onClick={() => { dialogueRef.current = false; setDialogueOpen(false); sound.playClick(); }} className="rounded-lg bg-[#456447] px-5 py-2 text-sm font-bold text-[#fff5dc] transition hover:bg-[#547a55]">Close conversation</button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
