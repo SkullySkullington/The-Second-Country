@@ -37,7 +37,7 @@ async function isVerifiedFile(path, asset) {
 async function ensureAsset(asset) {
   const outputPath = resolve(outputDirectory, asset.filename);
   if (await isVerifiedFile(outputPath, asset)) {
-    console.log(\`[character-assets] \${asset.name} CC0 GLB already present and SHA-256 verified.\`);
+    console.log('[character-assets] ' + asset.name + ' CC0 GLB already present and SHA-256 verified.');
     return;
   }
 
@@ -46,23 +46,27 @@ async function ensureAsset(asset) {
     signal: AbortSignal.timeout(45_000),
   });
   if (!response.ok) {
-    throw new Error(\`Could not download the free CC0 \${asset.name} model: HTTP \${response.status}.\`);
+    throw new Error('Could not download the free CC0 ' + asset.name + ' model: HTTP ' + response.status + '.');
   }
 
   const bytes = Buffer.from(await response.arrayBuffer());
   const actualSha = sha256(bytes);
   if (bytes.length !== asset.bytes || actualSha !== asset.sha256) {
     throw new Error(
-      \`\${asset.name} GLB integrity check failed. Expected \${asset.bytes} bytes / \${asset.sha256}, received \${bytes.length} bytes / \${actualSha}.\`
+      asset.name + ' GLB integrity check failed. Expected ' + asset.bytes + ' bytes / ' + asset.sha256 +
+      ', received ' + bytes.length + ' bytes / ' + actualSha + '.'
     );
   }
   if (bytes.subarray(0, 4).toString('ascii') !== 'glTF' || bytes.readUInt32LE(4) !== 2) {
-    throw new Error(\`The downloaded \${asset.name} asset is not a valid GLB 2.0 file.\`);
+    throw new Error('The downloaded ' + asset.name + ' asset is not a valid GLB 2.0 file.');
   }
 
   await mkdir(dirname(outputPath), { recursive: true });
   await writeFile(outputPath, bytes);
-  console.log(\`[character-assets] Downloaded and verified \${asset.name} CC0 GLB (\${bytes.length} bytes, SHA-256 \${actualSha}).\`);
+  console.log(
+    '[character-assets] Downloaded and verified ' + asset.name + ' CC0 GLB (' +
+    bytes.length + ' bytes, SHA-256 ' + actualSha + ').'
+  );
 }
 
 for (const asset of assets) {

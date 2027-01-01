@@ -628,7 +628,7 @@ function createPerson(
     brooch.position.set(0, 1.7, -0.44);
     root.add(brooch);
     root.scale.setScalar(0.92);
-  } else {
+
     const satchel = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 12), leather);
     satchel.position.set(0.43, 1.13, 0.25);
     satchel.scale.set(1, 1.05, 0.58);
@@ -979,7 +979,7 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
           const action = playerMixer!.clipAction(clip);
           if (['idle', 'walk', 'run'].includes(name)) {
             action.setLoop(THREE.LoopRepeat, Infinity);
-          } else {
+
             action.setLoop(THREE.LoopOnce, 1);
             action.clampWhenFinished = true;
           }
@@ -1020,7 +1020,7 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
 
     const brambleLoader = new GLTFLoader();
     brambleLoader.load(
-      \`\${import.meta.env.BASE_URL}assets/characters/bramble.glb\`,
+      import.meta.env.BASE_URL + 'assets/characters/bramble.glb',
       (gltf) => {
         if (disposed) {
           gltf.scene.traverse((object) => {
@@ -1048,7 +1048,7 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
           const action = brambleMixer!.clipAction(clip);
           if (['idle', 'move', 'run'].includes(name)) {
             action.setLoop(THREE.LoopRepeat, Infinity);
-          } else {
+
             action.setLoop(THREE.LoopOnce, 1);
             action.clampWhenFinished = true;
           }
@@ -1114,7 +1114,7 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
         if (dialogueRef.current) {
           dialogueRef.current = false;
           setDialogueOpen(false);
-        } else {
+
           onCloseRef.current();
         }
         return;
@@ -1190,7 +1190,7 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
         if (desired.length() < 0.42) {
           hasTarget = false;
           targetMarker.visible = false;
-        } else {
+
           desired.normalize();
           walking = true;
         }
@@ -1209,7 +1209,7 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
         // The imported Linden GLB faces +Z, unlike the old procedural rig.
         player.root.rotation.y = Math.atan2(desired.x, desired.z);
         desiredCameraDirection.set(desired.x, 0, desired.z).normalize();
-      } else {
+
       }
 
       const desiredAnimation = walking && !dialogueRef.current
@@ -1265,7 +1265,7 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
         const elapsed = 2.6 - ringBellTimerRef.current;
         ringBellTimerRef.current = Math.max(0, ringBellTimerRef.current - delta);
         oldBell.rotation.z = Math.sin(elapsed * 17) * 0.14 * (ringBellTimerRef.current / 2.6);
-      } else {
+
         oldBell.rotation.z = THREE.MathUtils.damp(oldBell.rotation.z, 0, 8, delta);
       }
 
