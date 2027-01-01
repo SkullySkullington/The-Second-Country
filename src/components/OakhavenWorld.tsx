@@ -872,11 +872,12 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
       import.meta.env.BASE_URL + 'assets/environment/flower.glb',
       (gltf) => {
         if (disposed) return;
-        let sourceMesh: THREE.Mesh | null = null;
+        const sourceMeshes: THREE.Mesh[] = [];
         gltf.scene.traverse((object) => {
           const mesh = object as THREE.Mesh;
-          if (!sourceMesh && mesh.isMesh) sourceMesh = mesh;
+          if (mesh.isMesh) sourceMeshes.push(mesh);
         });
+        const sourceMesh = sourceMeshes[0];
         if (!sourceMesh) {
           console.error('The CC0 flower GLB contained no mesh.');
           setEnvironmentAssetError(true);
