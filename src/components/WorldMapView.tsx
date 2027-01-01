@@ -58,6 +58,7 @@ import {
   HeartVirtueId,
   KingdomPlotId,
   LifeJobId,
+  OakhavenProgress,
   PartyMemberDef,
   RegionId,
   SaveData,
@@ -101,6 +102,7 @@ interface WorldMapViewProps {
   onRestAtInn: () => void;
   onGreetGuest: (charId: string) => void;
   onClaimExploreSpot: (spot: ExploreHotspot, brilliantBonus: boolean) => void;
+  onUpdateOakhavenProgress: (patch: Partial<OakhavenProgress>) => void;
   onPerformWish: (count: 1 | 10, bannerId: WishBannerId) => WishBatchResult | null;
   onBuyTickets: (qty: 1 | 10) => void;
   onEquipAlly: (heroId: string | null) => void;
@@ -140,6 +142,7 @@ export function WorldMapView({
   onRestAtInn,
   onGreetGuest,
   onClaimExploreSpot,
+  onUpdateOakhavenProgress,
   onPerformWish,
   onBuyTickets,
   onEquipAlly,
@@ -1519,6 +1522,8 @@ export function WorldMapView({
 
       {worldOpen && (
         <OakhavenWorld
+          progress={save.oakhavenProgress}
+          onUpdateProgress={onUpdateOakhavenProgress}
           onClose={() => {
             setWorldOpen(false);
             sound.startMusicLoop('map');
