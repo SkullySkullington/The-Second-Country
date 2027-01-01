@@ -4,6 +4,7 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Footprints, MessageCircle, S
 import { sound } from '../game/audio';
 import { OakhavenProgress } from '../game/types';
 import { canRingOakhavenBell, getOakhavenObjective } from '../game/world/oakhavenQuest';
+import { getOakhavenCameraTargets } from '../game/world/oakhavenCamera';
 import {
   isWalkableWorldPosition,
   isWithinWorldInteractionRange,
@@ -22,7 +23,7 @@ interface PersonRig {
   rightArm: THREE.Group;
   leftLeg: THREE.Group;
   rightLeg: THREE.Group;
-  cape: THREE.Mesh;
+  cape: THREE.Group;
 }
 
 interface Collider {
@@ -287,107 +288,260 @@ function createPerson(
   elderly = false
 ): PersonRig {
   const root = new THREE.Group();
-  const coat = material(coatColor);
-  const trim = material(trimColor);
-  const hair = material(hairColor);
-  const skin = material(skinColor);
-  const dark = material('#463b32');
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.58, 16, 14), coat);
-  body.position.y = 1.47;
-  body.scale.set(0.88, 1.22, 0.72);
-  body.castShadow = true;
-  root.add(body);
+  const coat = new THREE.MeshStandardMaterial({ color: coatColor, roughness: 0.96 });
+  const trim = new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.92 });
+  const hair = new THREE.MeshStandardMaterial({ color: hairColor, roughness: 0.94 });
+  const skin = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.88 });
+  const leather = new THREE.MeshStandardMaterial({ color: '#62412f', roughness: 0.96 });
+  const gold = new THREE.MeshStandardMaterial({ color: '#d9b76c', roughness: 0.58, metalness: 0.12 });
+  const ink = new THREE.MeshStandardMaterial({ color: '#392f2b', roughness: 0.82 });
+  const eyeWhite = new THREE.MeshStandardMaterial({ color: '#fff5e8', roughness: 0.64 });
+  const iris = new THREE.MeshStandardMaterial({ color: elderly ? '#667a62' : '#704b35', roughness: 0.58 });
 
-  const collar = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), trim);
-  collar.position.set(0, 1.9, -0.02);
-  collar.scale.set(1.15, 0.55, 0.82);
+  const tunic = new THREE.Mesh(new THREE.SphereGeometry(0.53, 24, 18), coat);
+  tunic.position.set(0, 1.34, 0);
+  tunic.scale.set(0.9, 1.15, 0.72);
+  tunic.castShadow = true;
+  tunic.receiveShadow = true;
+  root.add(tunic);
+
+  const lowerTunic = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.34, 0.52, 0.62, 14, 1),
+    coat
+  );
+  lowerTunic.position.y = 0.97;
+  lowerTunic.castShadow = true;
+  root.add(lowerTunic);
+
+  const hem = new THREE.Mesh(new THREE.TorusGeometry(0.47, 0.035, 7, 28), trim);
+  hem.rotation.x = Math.PI / 2;
+  hem.position.y = 0.72;
+  root.add(hem);
+
+  const belt = new THREE.Mesh(new THREE.TorusGeometry(0.39, 0.045, 7, 28), leather);
+  belt.rotation.x = Math.PI / 2;
+  belt.position.y = 1.19;
+  root.add(belt);
+
+  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.055), gold);
+  buckle.position.set(0, 1.19, -0.39);
+  root.add(buckle);
+
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.265, 0.075, 8, 24), trim);
+  collar.rotation.x = Math.PI / 2;
+  collar.position.set(0, 1.86, 0);
   root.add(collar);
 
-  const cape = new THREE.Mesh(new THREE.SphereGeometry(0.58, 12, 10), trim);
-  cape.position.set(0, 1.34, 0.3);
-  cape.scale.set(0.92, 1.14, 0.33);
-  cape.castShadow = true;
+  const cape = new THREE.Group();
+  cape.position.set(0, 1.79, 0.29);
+  const capeShape = new THREE.Shape();
+  capeShape.moveTo(-0.39, 0.02);
+  capeShape.quadraticCurveTo(0, -0.12, 0.39, 0.02);
+  capeShape.quadraticCurveTo(0.48, -0.48, 0.62, -1.04);
+  capeShape.quadraticCurveTo(0.19, -0.91, 0, -0.78);
+  capeShape.quadraticCurveTo(-0.2, -0.93, -0.62, -1.04);
+  capeShape.quadraticCurveTo(-0.48, -0.48, -0.39, 0.02);
+  const capeMesh = new THREE.Mesh(
+    new THREE.ShapeGeometry(capeShape, 12),
+    new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.98, side: THREE.DoubleSide })
+  );
+  capeMesh.castShadow = true;
+  cape.add(capeMesh);
+  const capeSeamCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, -0.08, 0.012),
+    new THREE.Vector3(0, -0.36, 0.012),
+    new THREE.Vector3(0, -0.72, 0.012),
+  ]);
+  const capeSeam = new THREE.Mesh(
+    new THREE.TubeGeometry(capeSeamCurve, 10, 0.012, 5, false),
+    gold
+  );
+  cape.add(capeSeam);
   root.add(cape);
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.37, 16, 14), skin);
-  head.position.y = 2.43;
-  head.castShadow = true;
-  root.add(head);
+  const head = new THREE.Group();
+  head.position.set(0, 2.28, -0.015);
+  const face = new THREE.Mesh(new THREE.SphereGeometry(0.51, 24, 20), skin);
+  face.scale.set(0.96, 1.02, 0.82);
+  face.castShadow = true;
+  head.add(face);
 
-  const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.39, 14, 10), hair);
-  hairCap.position.set(0, 2.63, 0.04);
-  hairCap.scale.set(1.06, 0.68, 1.02);
-  root.add(hairCap);
+  const hairBack = new THREE.Mesh(new THREE.SphereGeometry(0.5, 20, 16), hair);
+  hairBack.position.set(0, 0.09, 0.12);
+  hairBack.scale.set(1.02, 0.94, 0.9);
+  head.add(hairBack);
 
-  const fringe = new THREE.Mesh(new THREE.SphereGeometry(0.23, 12, 8), hair);
-  fringe.position.set(0, 2.58, -0.29);
-  fringe.scale.set(1.25, 0.42, 0.45);
-  root.add(fringe);
+  const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.53, 24, 18), hair);
+  hairCap.position.set(0, 0.2, 0.015);
+  hairCap.scale.set(1.03, 0.77, 0.98);
+  head.add(hairCap);
 
-  [-1, 1].forEach((side) => {
-    const lock = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), hair);
-    lock.position.set(side * 0.31, 2.43, -0.04);
-    lock.scale.set(0.82, 1.15, 0.9);
-    root.add(lock);
+  const fringePositions = [
+    [-0.29, 0.12, -0.355, 0.24, 0.22, 0.22],
+    [-0.1, 0.2, -0.405, 0.25, 0.26, 0.2],
+    [0.13, 0.18, -0.4, 0.25, 0.25, 0.2],
+    [0.31, 0.1, -0.34, 0.21, 0.23, 0.2],
+  ];
+  fringePositions.forEach(([x, y, z, sx, sy, sz], index) => {
+    const lock = new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 12), hair);
+    lock.position.set(x, y, z);
+    lock.scale.set(sx / 0.3, sy / 0.3, sz / 0.3);
+    lock.rotation.z = index < 2 ? -0.18 : 0.18;
+    head.add(lock);
   });
 
+  [-1, 1].forEach((side) => {
+    const sideLock = new THREE.Mesh(new THREE.SphereGeometry(0.19, 14, 12), hair);
+    sideLock.position.set(side * 0.4, -0.15, -0.12);
+    sideLock.scale.set(0.78, 1.25, 0.75);
+    head.add(sideLock);
+
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.105, 16, 12), eyeWhite);
+    eye.position.set(side * 0.185, -0.015, -0.414);
+    eye.scale.set(0.82, 1.08, 0.42);
+    head.add(eye);
+
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.067, 14, 12), iris);
+    pupil.position.set(side * 0.185, -0.02, -0.465);
+    pupil.scale.set(0.82, 1.08, 0.5);
+    head.add(pupil);
+
+    const pupilInk = new THREE.Mesh(new THREE.SphereGeometry(0.032, 12, 10), ink);
+    pupilInk.position.set(side * 0.185, -0.025, -0.493);
+    head.add(pupilInk);
+
+    const eyeSpark = new THREE.Mesh(
+      new THREE.SphereGeometry(0.022, 10, 8),
+      new THREE.MeshBasicMaterial({ color: '#ffffff' })
+    );
+    eyeSpark.position.set(side * 0.185 - 0.022, 0.018, -0.515);
+    head.add(eyeSpark);
+
+    const browCurve = new THREE.QuadraticBezierCurve3(
+      new THREE.Vector3(side * 0.29, 0.145, -0.397),
+      new THREE.Vector3(side * 0.19, 0.19, -0.43),
+      new THREE.Vector3(side * 0.09, 0.15, -0.405)
+    );
+    const brow = new THREE.Mesh(new THREE.TubeGeometry(browCurve, 8, 0.018, 5, false), hair);
+    head.add(brow);
+  });
+
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), skin);
+  nose.position.set(0, -0.095, -0.463);
+  head.add(nose);
+
+  const smileCurve = new THREE.QuadraticBezierCurve3(
+    new THREE.Vector3(-0.075, -0.19, -0.43),
+    new THREE.Vector3(0, -0.245, -0.472),
+    new THREE.Vector3(0.075, -0.19, -0.43)
+  );
+  head.add(new THREE.Mesh(new THREE.TubeGeometry(smileCurve, 10, 0.012, 5, false), ink));
+
   if (elderly) {
-    const bun = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), hair);
-    bun.position.set(0, 2.53, 0.32);
-    root.add(bun);
+    const bun = new THREE.Mesh(new THREE.SphereGeometry(0.25, 16, 12), hair);
+    bun.position.set(0, 0.1, 0.46);
+    bun.scale.set(1, 0.9, 1.1);
+    head.add(bun);
+
+    const glassesMaterial = new THREE.MeshStandardMaterial({ color: '#b89454', roughness: 0.42, metalness: 0.28 });
+    [-1, 1].forEach((side) => {
+      const frame = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.012, 5, 20), glassesMaterial);
+      frame.position.set(side * 0.185, -0.015, -0.49);
+      head.add(frame);
+    });
+    const bridgeCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.07, -0.015, -0.49),
+      new THREE.Vector3(0, -0.005, -0.505),
+      new THREE.Vector3(0.07, -0.015, -0.49),
+    ]);
+    head.add(new THREE.Mesh(new THREE.TubeGeometry(bridgeCurve, 6, 0.009, 5, false), glassesMaterial));
   }
+  root.add(head);
 
   const leftArm = new THREE.Group();
-  leftArm.position.set(-0.49, 1.88, 0);
-  const leftSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 0.72, 9), coat);
-  leftSleeve.position.y = -0.36;
+  leftArm.position.set(-0.44, 1.78, -0.005);
+  const leftSleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.145, 0.35, 4, 10), coat);
+  leftSleeve.position.set(0, -0.25, 0);
   leftSleeve.rotation.z = -0.12;
   leftSleeve.castShadow = true;
   leftArm.add(leftSleeve);
-  const leftHand = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), skin);
-  leftHand.position.set(-0.02, -0.76, -0.02);
+  const leftCuff = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.025, 6, 16), trim);
+  leftCuff.position.set(0, -0.48, 0);
+  leftCuff.rotation.x = Math.PI / 2;
+  leftArm.add(leftCuff);
+  const leftHand = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), skin);
+  leftHand.position.set(-0.015, -0.57, -0.015);
   leftArm.add(leftHand);
   root.add(leftArm);
 
   const rightArm = new THREE.Group();
-  rightArm.position.set(0.49, 1.88, 0);
-  const rightSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 0.72, 9), coat);
-  rightSleeve.position.y = -0.36;
+  rightArm.position.set(0.44, 1.78, -0.005);
+  const rightSleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.145, 0.35, 4, 10), coat);
+  rightSleeve.position.set(0, -0.25, 0);
   rightSleeve.rotation.z = 0.12;
   rightSleeve.castShadow = true;
   rightArm.add(rightSleeve);
-  const rightHand = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), skin);
-  rightHand.position.set(0.02, -0.76, -0.02);
+  const rightCuff = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.025, 6, 16), trim);
+  rightCuff.position.set(0, -0.48, 0);
+  rightCuff.rotation.x = Math.PI / 2;
+  rightArm.add(rightCuff);
+  const rightHand = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), skin);
+  rightHand.position.set(0.015, -0.57, -0.015);
   rightArm.add(rightHand);
   root.add(rightArm);
 
-  const leftLeg = new THREE.Group();
-  leftLeg.position.set(-0.23, 0.78, 0);
-  const leftBoot = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.68, 9), dark);
-  leftBoot.position.y = -0.32;
-  leftBoot.castShadow = true;
-  leftLeg.add(leftBoot);
-  const leftFoot = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), dark);
-  leftFoot.position.set(0, -0.64, -0.11);
-  leftFoot.scale.set(1.05, 0.6, 1.35);
-  leftLeg.add(leftFoot);
-  root.add(leftLeg);
+  const makeLeg = (side: number) => {
+    const leg = new THREE.Group();
+    leg.position.set(side * 0.2, 0.73, 0);
+    const trouser = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.135, 0.28, 4, 9),
+      elderly ? trim : leather
+    );
+    trouser.position.y = -0.2;
+    trouser.castShadow = true;
+    leg.add(trouser);
 
-  const rightLeg = new THREE.Group();
-  rightLeg.position.set(0.23, 0.78, 0);
-  const rightBoot = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.68, 9), dark);
-  rightBoot.position.y = -0.32;
-  rightBoot.castShadow = true;
-  rightLeg.add(rightBoot);
-  const rightFoot = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), dark);
-  rightFoot.position.set(0, -0.64, -0.11);
-  rightFoot.scale.set(1.05, 0.6, 1.35);
-  rightLeg.add(rightFoot);
-  root.add(rightLeg);
+    const boot = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 12), leather);
+    boot.position.set(0, -0.39, -0.13);
+    boot.scale.set(0.98, 0.72, 1.42);
+    boot.castShadow = true;
+    leg.add(boot);
+
+    const sole = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 10), ink);
+    sole.position.set(0, -0.47, -0.13);
+    sole.scale.set(1, 0.28, 1.35);
+    leg.add(sole);
+    root.add(leg);
+    return leg;
+  };
+
+  const leftLeg = makeLeg(-1);
+  const rightLeg = makeLeg(1);
+
+  if (elderly) {
+    const shawl = new THREE.Mesh(new THREE.SphereGeometry(0.56, 18, 14), trim);
+    shawl.position.set(0, 1.55, 0.16);
+    shawl.scale.set(1.02, 0.72, 0.72);
+    root.add(shawl);
+    const brooch = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), gold);
+    brooch.position.set(0, 1.7, -0.44);
+    root.add(brooch);
+    root.scale.setScalar(0.92);
+  } else {
+    const satchel = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 12), leather);
+    satchel.position.set(0.43, 1.13, 0.25);
+    satchel.scale.set(1, 1.05, 0.58);
+    root.add(satchel);
+    const strapCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.37, 1.89, 0.2),
+      new THREE.Vector3(0.52, 1.55, 0.29),
+      new THREE.Vector3(0.45, 1.27, 0.3),
+    ]);
+    root.add(new THREE.Mesh(new THREE.TubeGeometry(strapCurve, 12, 0.035, 6, false), leather));
+  }
 
   return { root, leftArm, rightArm, leftLeg, rightLeg, cape };
 }
-
 interface BrambleRig {
   root: THREE.Group;
   body: THREE.Mesh;
@@ -396,75 +550,178 @@ interface BrambleRig {
 
 function createBramble(): BrambleRig {
   const root = new THREE.Group();
-  const moss = material('#658b57');
-  const deepMoss = material('#456d49');
-  const lightMoss = material('#9bb66d');
-  const bellyMat = material('#d2c58c');
-  const ink = material('#26392e');
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.58, 16, 12), moss);
-  body.position.y = 0.72;
-  body.scale.set(0.82, 0.82, 0.94);
-  body.castShadow = true;
-  root.add(body);
-
-  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.4, 12, 10), bellyMat);
-  belly.position.set(0, 0.66, -0.28);
-  belly.scale.set(0.68, 0.78, 0.35);
-  root.add(belly);
-
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.43, 16, 12), lightMoss);
-  head.position.set(0, 1.28, -0.14);
-  head.scale.set(1.08, 0.94, 0.96);
-  head.castShadow = true;
-  root.add(head);
-
-  [-1, 1].forEach((side) => {
-    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.62, 5), deepMoss);
-    ear.position.set(side * 0.3, 1.72, -0.08);
-    ear.rotation.z = side * -0.32;
-    ear.rotation.x = -0.1;
-    ear.castShadow = true;
-    root.add(ear);
-
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), ink);
-    eye.position.set(side * 0.17, 1.33, -0.53);
-    root.add(eye);
-
-    const paw = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), deepMoss);
-    paw.position.set(side * 0.4, 0.32, -0.18);
-    paw.scale.set(1, 0.72, 1.2);
-    root.add(paw);
+  const moss = new THREE.MeshStandardMaterial({ color: '#668d58', roughness: 0.96 });
+  const deepMoss = new THREE.MeshStandardMaterial({ color: '#416849', roughness: 0.98 });
+  const lightMoss = new THREE.MeshStandardMaterial({ color: '#a3bc70', roughness: 0.94 });
+  const bellyMat = new THREE.MeshStandardMaterial({ color: '#e4d7a7', roughness: 0.96 });
+  const ink = new THREE.MeshStandardMaterial({ color: '#26392e', roughness: 0.8 });
+  const eyeWhite = new THREE.MeshStandardMaterial({ color: '#fff7e8', roughness: 0.6 });
+  const iris = new THREE.MeshStandardMaterial({ color: '#66503b', roughness: 0.5 });
+  const leafMat = new THREE.MeshStandardMaterial({ color: '#86a95c', roughness: 0.96, side: THREE.DoubleSide });
+  const leafVeinMat = new THREE.MeshStandardMaterial({ color: '#d2d99a', roughness: 0.9 });
+  const glowMat = new THREE.MeshStandardMaterial({
+    color: '#f8e4a1',
+    emissive: '#f4c96c',
+    emissiveIntensity: 1.1,
+    roughness: 0.34,
   });
 
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), ink);
-  nose.position.set(0, 1.2, -0.55);
-  root.add(nose);
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.68, 22, 18), moss);
+  body.position.set(0, 0.72, 0.08);
+  body.scale.set(1.12, 0.78, 1.12);
+  body.castShadow = true;
+  body.receiveShadow = true;
+  root.add(body);
+
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.44, 18, 14), bellyMat);
+  belly.position.set(0, 0.66, -0.42);
+  belly.scale.set(0.84, 0.78, 0.34);
+  root.add(belly);
+
+  const head = new THREE.Group();
+  head.position.set(0, 1.31, -0.32);
+  const headShape = new THREE.Mesh(new THREE.SphereGeometry(0.46, 22, 18), lightMoss);
+  headShape.scale.set(1.08, 0.95, 0.9);
+  headShape.castShadow = true;
+  head.add(headShape);
+
+  [-1, 1].forEach((side) => {
+    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 10), bellyMat);
+    cheek.position.set(side * 0.25, -0.14, -0.31);
+    cheek.scale.set(1, 0.72, 0.5);
+    head.add(cheek);
+
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 12), eyeWhite);
+    eye.position.set(side * 0.18, 0.055, -0.405);
+    eye.scale.set(0.9, 1.08, 0.42);
+    head.add(eye);
+
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.067, 14, 12), iris);
+    pupil.position.set(side * 0.18, 0.045, -0.455);
+    pupil.scale.set(0.9, 1.08, 0.5);
+    head.add(pupil);
+
+    const pupilInk = new THREE.Mesh(new THREE.SphereGeometry(0.038, 12, 10), ink);
+    pupilInk.position.set(side * 0.18, 0.04, -0.485);
+    head.add(pupilInk);
+
+    const sparkle = new THREE.Mesh(
+      new THREE.SphereGeometry(0.024, 10, 8),
+      new THREE.MeshBasicMaterial({ color: '#ffffff' })
+    );
+    sparkle.position.set(side * 0.18 - 0.025, 0.082, -0.51);
+    head.add(sparkle);
+
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 12), deepMoss);
+    ear.position.set(side * 0.37, 0.38, 0.01);
+    ear.scale.set(0.72, 1.48, 0.42);
+    ear.rotation.z = side * -0.36;
+    ear.castShadow = true;
+    head.add(ear);
+
+    const innerEar = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), bellyMat);
+    innerEar.position.set(side * 0.36, 0.36, -0.11);
+    innerEar.scale.set(0.65, 1.2, 0.32);
+    innerEar.rotation.z = side * -0.36;
+    head.add(innerEar);
+  });
+
+  const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.19, 16, 12), bellyMat);
+  muzzle.position.set(0, -0.18, -0.45);
+  muzzle.scale.set(1.15, 0.72, 0.7);
+  head.add(muzzle);
+
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), ink);
+  nose.position.set(0, -0.1, -0.58);
+  head.add(nose);
+
+  const smileCurve = new THREE.QuadraticBezierCurve3(
+    new THREE.Vector3(-0.065, -0.255, -0.55),
+    new THREE.Vector3(0, -0.3, -0.58),
+    new THREE.Vector3(0.065, -0.255, -0.55)
+  );
+  head.add(new THREE.Mesh(new THREE.TubeGeometry(smileCurve, 8, 0.009, 5, false), ink));
+  root.add(head);
+
+  const makeLeaf = (
+    parent: THREE.Group,
+    x: number,
+    y: number,
+    z: number,
+    rotation: number,
+    scale: number,
+    color: THREE.Material
+  ) => {
+    const shape = new THREE.Shape();
+    shape.moveTo(0, 0);
+    shape.quadraticCurveTo(0.23, 0.28, 0.05, 0.62);
+    shape.quadraticCurveTo(0, 0.68, -0.05, 0.62);
+    shape.quadraticCurveTo(-0.23, 0.28, 0, 0);
+    const leafGroup = new THREE.Group();
+    leafGroup.position.set(x, y, z);
+    leafGroup.rotation.z = rotation;
+    leafGroup.scale.setScalar(scale);
+    const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape, 10), color);
+    leafGroup.add(mesh);
+
+    const veinCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0.03, 0.012),
+      new THREE.Vector3(0, 0.3, 0.012),
+      new THREE.Vector3(0, 0.58, 0.012),
+    ]);
+    leafGroup.add(new THREE.Mesh(new THREE.TubeGeometry(veinCurve, 8, 0.012, 4, false), leafVeinMat));
+    parent.add(leafGroup);
+  };
+
+  const crown = new THREE.Group();
+  crown.position.set(0, 1.68, -0.26);
+  makeLeaf(crown, -0.2, 0, 0, -0.5, 0.72, leafMat);
+  makeLeaf(crown, 0.02, 0.05, 0.015, 0.08, 0.82, leafMat);
+  makeLeaf(crown, 0.22, 0, 0, 0.48, 0.68, leafMat);
+  root.add(crown);
+
+  [-1, 1].forEach((side) => {
+    [-1, 1].forEach((frontBack) => {
+      const leg = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 12), deepMoss);
+      leg.position.set(side * 0.46, 0.29, frontBack * 0.37 - 0.04);
+      leg.scale.set(0.85, 0.95, 1.12);
+      leg.castShadow = true;
+      root.add(leg);
+
+      const paw = new THREE.Mesh(new THREE.SphereGeometry(0.18, 14, 12), moss);
+      paw.position.set(side * 0.46, 0.2, frontBack * 0.37 - 0.12);
+      paw.scale.set(1.05, 0.62, 1.25);
+      root.add(paw);
+    });
+  });
 
   const tail = new THREE.Group();
-  const tailShape = new THREE.Mesh(
-    new THREE.SphereGeometry(0.3, 12, 10),
-    deepMoss
-  );
-  tailShape.position.set(0, 0.45, 0.55);
-  tailShape.scale.set(0.58, 0.72, 1.45);
+  tail.position.set(0, 0.76, 0.68);
+  const tailShape = new THREE.Mesh(new THREE.SphereGeometry(0.38, 16, 12), deepMoss);
+  tailShape.position.set(0, 0.08, 0.22);
+  tailShape.scale.set(0.62, 0.62, 1.45);
   tail.add(tailShape);
-  tail.rotation.x = -0.18;
+  makeLeaf(tail, 0, 0.18, 0.56, 0, 0.9, leafMat);
   root.add(tail);
 
-  const seedGlow = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.1, 0),
-    new THREE.MeshStandardMaterial({
-      color: '#f5df9b',
-      emissive: '#f4c96c',
-      emissiveIntensity: 0.9,
-      roughness: 0.3,
-    })
-  );
-  seedGlow.position.set(0, 1.95, -0.1);
+  const seedGlow = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 1), glowMat);
+  seedGlow.position.set(0, 2.12, -0.22);
   root.add(seedGlow);
+
+  const flecks = new THREE.Group();
+  [-1, 1].forEach((side) => {
+    const fleck = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), goldMaterial());
+    fleck.position.set(side * 0.39, 0.88, -0.36);
+    flecks.add(fleck);
+  });
+  root.add(flecks);
+
   return { root, body, tail };
 }
 
+function goldMaterial(): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({ color: '#dfc77d', roughness: 0.52, metalness: 0.08 });
+}
 function getElderMaraDialogue(progress: OakhavenProgress): string {
   if (!progress.elderMaraMet) {
     return '“The old bell has forgotten its morning song. Follow the lane to the hilltop, Linden. Perhaps you can remind it how to sing.”';
@@ -521,21 +778,29 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.16;
     renderer.domElement.className = 'absolute inset-0 h-full w-full outline-none';
     renderer.domElement.setAttribute('aria-label', 'Three-dimensional Oakhaven meadow. Use WASD or arrow keys to walk, click the ground to move, and press E near Elder Mara to speak.');
     renderer.domElement.tabIndex = 0;
     host.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#c7d8d0');
-    scene.fog = new THREE.Fog('#c7d8d0', 45, 112);
-    const camera = new THREE.PerspectiveCamera(51, host.clientWidth / host.clientHeight, 0.1, 160);
-    camera.position.set(0, 6.2, 24);
+    scene.background = new THREE.Color('#a9c9d0');
+    scene.fog = new THREE.Fog('#b9d2cb', 58, 128);
+    const camera = new THREE.PerspectiveCamera(47, host.clientWidth / host.clientHeight, 0.1, 180);
+    const initialCameraPose = getOakhavenCameraTargets(
+      { x: 0, y: terrainHeight(0, 15), z: 15 },
+      { x: 0, z: -1 }
+    );
+    camera.position.set(
+      initialCameraPose.position.x,
+      initialCameraPose.position.y,
+      initialCameraPose.position.z
+    );
 
-    const hemisphere = new THREE.HemisphereLight('#e9f3e8', '#6f6b50', 2.05);
+    const hemisphere = new THREE.HemisphereLight('#f1f2df', '#66785a', 1.65);
     scene.add(hemisphere);
-    const sun = new THREE.DirectionalLight('#fff0cf', 3.0);
+    const sun = new THREE.DirectionalLight('#ffe2b2', 2.35);
     sun.position.set(-22, 32, 18);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
@@ -787,9 +1052,14 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
     });
     resizeObserver.observe(host);
 
-    const cameraOffset = new THREE.Vector3(0, 5.6, 9.8);
-    const cameraTarget = new THREE.Vector3();
-    const forward = new THREE.Vector3();
+    const cameraPositionTarget = new THREE.Vector3();
+    const cameraLookTarget = new THREE.Vector3(
+      initialCameraPose.lookAt.x,
+      initialCameraPose.lookAt.y,
+      initialCameraPose.lookAt.z
+    );
+    const cameraLookTargetDesired = new THREE.Vector3();
+    const cameraDirection = new THREE.Vector3(0, 0, -1);
     const movement = new THREE.Vector3();
     const clock = new THREE.Clock();
 
@@ -830,6 +1100,7 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
         if (isWalkableWorldPosition(player.root.position.x, nextZ, colliders)) player.root.position.z = nextZ;
         player.root.position.y = terrainHeight(player.root.position.x, player.root.position.z);
         player.root.rotation.y = Math.atan2(desired.x, -desired.z);
+        cameraDirection.set(desired.x, 0, desired.z).normalize();
         walkTime += delta * (sprinting ? 13 : 9);
       } else {
         walkTime += delta * 2;
@@ -897,12 +1168,23 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
         if (cloud.position.x > 45) cloud.position.x = -45;
       });
 
-      const offset = cameraOffset.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), player.root.rotation.y);
-      const wantedCamera = player.root.position.clone().add(offset);
-      camera.position.lerp(wantedCamera, 1 - Math.pow(0.001, delta));
-      forward.set(0, 1.15, -3.1).applyAxisAngle(new THREE.Vector3(0, 1, 0), player.root.rotation.y);
-      cameraTarget.copy(player.root.position).add(forward);
-      camera.lookAt(cameraTarget);
+      const cameraPose = getOakhavenCameraTargets(
+        player.root.position,
+        { x: cameraDirection.x, z: cameraDirection.z }
+      );
+      cameraPositionTarget.set(
+        cameraPose.position.x,
+        cameraPose.position.y,
+        cameraPose.position.z
+      );
+      cameraLookTargetDesired.set(
+        cameraPose.lookAt.x,
+        cameraPose.lookAt.y,
+        cameraPose.lookAt.z
+      );
+      camera.position.lerp(cameraPositionTarget, 1 - Math.exp(-delta * 3.8));
+      cameraLookTarget.lerp(cameraLookTargetDesired, 1 - Math.exp(-delta * 5.2));
+      camera.lookAt(cameraLookTarget);
 
       renderer.render(scene, camera);
     };
