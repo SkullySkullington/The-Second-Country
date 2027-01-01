@@ -32,7 +32,7 @@ The live preview is:
 
 GitHub Pages is enabled with **GitHub Actions** as the publishing source. The `Deploy GitHub Pages` workflow builds and publishes the current preview branch (`feat/oakhaven-3d-world-foundation`) and is configured to publish `main` after changes are merged there.
 
-The workflow runs game logic tests, TypeScript checking, and a repository-path production build before uploading and deploying the site artifact. The preview branch is intentionally kept separate from `main) while the world is being revised and playtested.
+The workflow runs game logic tests, TypeScript checking, and a repository-path production build before uploading and deploying the site artifact. The preview branch is intentionally kept separate from `main` while the world is being revised and playtested.
 
 ## Controls in the Oakhaven 3D World
 
