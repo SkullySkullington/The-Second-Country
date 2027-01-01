@@ -465,6 +465,16 @@ function createBramble(): BrambleRig {
   return { root, body, tail };
 }
 
+function getElderMaraDialogue(progress: OakhavenProgress): string {
+  if (!progress.elderMaraMet) {
+    return '“The old bell has forgotten its morning song. Follow the lane to the hilltop, Linden. Perhaps you can remind it how to sing.”';
+  }
+  if (!progress.oldBellRung) {
+    return '“The path is quiet, but it is not empty. Go on, Linden. The bell is waiting for a kind hand.”';
+  }
+  return '“Listen. The whole valley is answering. You have given Oakhaven its morning back.”';
+}
+
 export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenWorldProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const keysRef = useRef<Set<string>>(new Set());
@@ -478,6 +488,7 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
   const [canTalk, setCanTalk] = useState(false);
   const [canRingBell, setCanRingBell] = useState(false);
   const [dialogueOpen, setDialogueOpen] = useState(false);
+  const [dialogueMessage, setDialogueMessage] = useState('');
   const [webglError, setWebglError] = useState(false);
 
   useEffect(() => {
@@ -747,6 +758,7 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
           ringBellTimerRef.current = 2.6;
           sound.playVictory();
         } else if (nearbyRef.current) {
+          setDialogueMessage(getElderMaraDialogue(progressRef.current));
           if (!progressRef.current.elderMaraMet) {
             progressRef.current = { ...progressRef.current, elderMaraMet: true };
             onUpdateProgressRef.current({ elderMaraMet: true });
@@ -928,6 +940,7 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
   const objective = getOakhavenObjective(progress);
 
   const handleSpeakWithElder = () => {
+    setDialogueMessage(getElderMaraDialogue(progressRef.current));
     if (!progressRef.current.elderMaraMet) {
       progressRef.current = { ...progressRef.current, elderMaraMet: true };
       onUpdateProgressRef.current({ elderMaraMet: true });
@@ -944,12 +957,6 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
     ringBellTimerRef.current = 2.6;
     sound.playVictory();
   };
-
-  const dialogueText = !progress.elderMaraMet
-    ? '“The old bell has forgotten its morning song. Follow the lane to the hilltop, Linden. Perhaps you can remind it how to sing.”'
-    : !progress.oldBellRung
-    ? '“The path is quiet, but it is not empty. Go on, Linden. The bell is waiting for a kind hand.”'
-    : '“Listen. The whole valley is answering. You have given Oakhaven its morning back.”';
 
   return (
     <div className="fixed inset-0 z-[80] bg-[#b7c9b4] text-[#30271c]" role="dialog" aria-modal="true" aria-label="Explore the Oakhaven 3D world">
@@ -1063,7 +1070,7 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
             <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-[#8b6b37]">
               <Sparkles className="h-3.5 w-3.5" /> Oakhaven Square · Elder Mara
             </div>
-            <p className="mt-2 font-display text-lg leading-relaxed text-[#34291d] md:text-xl">{dialogueText}</p>
+            <p className="mt-2 font-display text-lg leading-relaxed text-[#34291d] md:text-xl">{dialogueMessage}</p>
             <div className="mt-4 flex justify-end">
               <button onClick={() => { dialogueRef.current = false; setDialogueOpen(false); sound.playClick(); }} className="rounded-lg bg-[#456447] px-5 py-2 text-sm font-bold text-[#fff5dc] transition hover:bg-[#547a55]">Close conversation</button>
             </div>
