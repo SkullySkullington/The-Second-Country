@@ -383,6 +383,83 @@ function createPerson(
   return { root, leftArm, rightArm, leftLeg, rightLeg, cape };
 }
 
+interface BrambleRig {
+  root: THREE.Group;
+  body: THREE.Mesh;
+  tail: THREE.Group;
+}
+
+function createBramble(): BrambleRig {
+  const root = new THREE.Group();
+  const moss = material('#658b57');
+  const deepMoss = material('#456d49');
+  const lightMoss = material('#9bb66d');
+  const bellyMat = material('#d2c58c');
+  const ink = material('#26392e');
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.58, 16, 12), moss);
+  body.position.y = 0.72;
+  body.scale.set(0.82, 0.82, 0.94);
+  body.castShadow = true;
+  root.add(body);
+
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.4, 12, 10), bellyMat);
+  belly.position.set(0, 0.66, -0.28);
+  belly.scale.set(0.68, 0.78, 0.35);
+  root.add(belly);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.43, 16, 12), lightMoss);
+  head.position.set(0, 1.28, -0.14);
+  head.scale.set(1.08, 0.94, 0.96);
+  head.castShadow = true;
+  root.add(head);
+
+  [-1, 1].forEach((side) => {
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.62, 5), deepMoss);
+    ear.position.set(side * 0.3, 1.72, -0.08);
+    ear.rotation.z = side * -0.32;
+    ear.rotation.x = -0.1;
+    ear.castShadow = true;
+    root.add(ear);
+
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), ink);
+    eye.position.set(side * 0.17, 1.33, -0.53);
+    root.add(eye);
+
+    const paw = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), deepMoss);
+    paw.position.set(side * 0.4, 0.32, -0.18);
+    paw.scale.set(1, 0.72, 1.2);
+    root.add(paw);
+  });
+
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), ink);
+  nose.position.set(0, 1.2, -0.55);
+  root.add(nose);
+
+  const tail = new THREE.Group();
+  const tailShape = new THREE.Mesh(
+    new THREE.SphereGeometry(0.3, 12, 10),
+    deepMoss
+  );
+  tailShape.position.set(0, 0.45, 0.55);
+  tailShape.scale.set(0.58, 0.72, 1.45);
+  tail.add(tailShape);
+  tail.rotation.x = -0.18;
+  root.add(tail);
+
+  const seedGlow = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.1, 0),
+    new THREE.MeshStandardMaterial({
+      color: '#f5df9b',
+      emissive: '#f4c96c',
+      emissiveIntensity: 0.9,
+      roughness: 0.3,
+    })
+  );
+  seedGlow.position.set(0, 1.95, -0.1);
+  root.add(seedGlow);
+  return { root, body, tail };
+}
+
 export function OakhavenWorld({ onClose }: OakhavenWorldProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
@@ -522,11 +599,12 @@ export function OakhavenWorld({ onClose }: OakhavenWorldProps) {
       seed = (seed * 9301 + 49297) % 233280;
       return seed / 233280;
     };
+    const roadPoints = pathCurve.getPoints(60);
     let grassIndex = 0;
     while (grassIndex < 520) {
       const x = (random() - 0.5) * 78;
       const z = (random() - 0.5) * 78;
-      const alongPath = pathCurve.getPoints(60).some((p) => Math.hypot(p.x - x, p.z - z) < 2.3);
+      const alongPath = roadPoints.some((p) => Math.hypot(p.x - x, p.z - z) < 2.3);
       const nearHouse = (Math.hypot(x + 16, z + 22) < 5.2) || (Math.hypot(x - 19, z + 29) < 5.2);
       if (alongPath || nearHouse || Math.hypot(x, z - 15) < 2.3) continue;
       dummy.position.set(x, terrainHeight(x, z) + 0.14, z);
@@ -579,6 +657,10 @@ export function OakhavenWorld({ onClose }: OakhavenWorldProps) {
     const player = createPerson('#587c68', '#d8bd7d', '#654632', '#e8bd93');
     player.root.position.set(0, terrainHeight(0, 15), 15);
     scene.add(player.root);
+
+    const bramble = createBramble();
+    bramble.root.position.set(-1.35, terrainHeight(-1.35, 16.2), 16.2);
+    scene.add(bramble.root);
 
     const npc = createPerson('#8b765c', '#d3bd89', '#d5c4a0', '#d6aa87', true);
     npc.root.position.set(9, terrainHeight(9, -24), -24);
@@ -713,6 +795,17 @@ export function OakhavenWorld({ onClose }: OakhavenWorldProps) {
       player.leftLeg.rotation.x = swing;
       player.rightLeg.rotation.x = -swing;
       player.cape.rotation.x = Math.sin(worldTime * 2.3) * 0.035 + Math.abs(swing) * 0.04;
+
+      const companionOffset = new THREE.Vector3(-1.15, 0, 1.25).applyAxisAngle(
+        new THREE.Vector3(0, 1, 0),
+        player.root.rotation.y
+      );
+      const companionTarget = player.root.position.clone().add(companionOffset);
+      companionTarget.y = terrainHeight(companionTarget.x, companionTarget.z);
+      bramble.root.position.lerp(companionTarget, 1 - Math.pow(0.0005, delta));
+      bramble.root.rotation.y = player.root.rotation.y;
+      bramble.body.position.y = 0.72 + Math.sin(worldTime * 4.2) * 0.045;
+      bramble.tail.rotation.x = -0.18 + Math.sin(worldTime * 5.4) * 0.24;
 
       const isNearby = isWithinWorldInteractionRange(
         player.root.position.x,
