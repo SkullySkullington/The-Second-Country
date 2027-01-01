@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { ArrowLeft, Footprints, MessageCircle, Sparkles } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Footprints, MessageCircle, Sparkles } from 'lucide-react';
 import { sound } from '../game/audio';
 import {
   isWalkableWorldPosition,
@@ -462,6 +462,7 @@ function createBramble(): BrambleRig {
 
 export function OakhavenWorld({ onClose }: OakhavenWorldProps) {
   const hostRef = useRef<HTMLDivElement>(null);
+  const keysRef = useRef<Set<string>>(new Set());
   const onCloseRef = useRef(onClose);
   const nearbyRef = useRef(false);
   const dialogueRef = useRef(false);
@@ -677,7 +678,8 @@ export function OakhavenWorld({ onClose }: OakhavenWorldProps) {
     targetMarker.visible = false;
     scene.add(targetMarker);
 
-    const keys = new Set<string>();
+    const keys = keysRef.current;
+    keys.clear();
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
     const targetPoint = new THREE.Vector3();
@@ -850,6 +852,7 @@ export function OakhavenWorld({ onClose }: OakhavenWorldProps) {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('blur', handleBlur);
+      keys.clear();
       scene.traverse((object) => {
         const mesh = object as THREE.Mesh;
         if (mesh.geometry) mesh.geometry.dispose();
@@ -910,6 +913,53 @@ export function OakhavenWorld({ onClose }: OakhavenWorldProps) {
           <span className="rounded-lg border border-[#e7d5a4]/40 bg-[#24362b]/75 px-2.5 py-1.5 backdrop-blur-sm">WASD / Arrows · Walk</span>
           <span className="rounded-lg border border-[#e7d5a4]/40 bg-[#24362b]/75 px-2.5 py-1.5 backdrop-blur-sm">Shift · Run</span>
           <span className="rounded-lg border border-[#e7d5a4]/40 bg-[#24362b]/75 px-2.5 py-1.5 backdrop-blur-sm">Tap ground · Move</span>
+        </div>
+
+        <div className="absolute bottom-5 right-4 z-20 grid grid-cols-3 gap-1.5 sm:hidden" aria-label="Touch movement controls">
+          <span />
+          {[
+            { key: 'w', label: 'Walk forward', Icon: ArrowUp },
+          ].map(({ key, label, Icon }) => (
+            <button
+              key={key}
+              aria-label={label}
+              className="flex h-12 w-12 touch-none items-center justify-center rounded-xl border border-[#f1d99a]/65 bg-[#263a2d]/85 text-[#fff3d4] shadow-lg backdrop-blur-md active:bg-[#708b55]"
+              onPointerDown={(event) => { event.preventDefault(); keysRef.current.add(key); }}
+              onPointerUp={() => keysRef.current.delete(key)}
+              onPointerCancel={() => keysRef.current.delete(key)}
+              onLostPointerCapture={() => keysRef.current.delete(key)}
+            >
+              <Icon className="h-5 w-5" />
+            </button>
+          ))}
+          <span />
+          {[
+            { key: 'a', label: 'Walk left', Icon: ArrowLeft },
+            { key: 's', label: 'Walk backward', Icon: ArrowDown },
+            { key: 'd', label: 'Walk right', Icon: ArrowRight },
+          ].map(({ key, label, Icon }) => (
+            <button
+              key={key}
+              aria-label={label}
+              className="flex h-12 w-12 touch-none items-center justify-center rounded-xl border border-[#f1d99a]/65 bg-[#263a2d]/85 text-[#fff3d4] shadow-lg backdrop-blur-md active:bg-[#708b55]"
+              onPointerDown={(event) => { event.preventDefault(); keysRef.current.add(key); }}
+              onPointerUp={() => keysRef.current.delete(key)}
+              onPointerCancel={() => keysRef.current.delete(key)}
+              onLostPointerCapture={() => keysRef.current.delete(key)}
+            >
+              <Icon className="h-5 w-5" />
+            </button>
+          ))}
+          <button
+            aria-label="Run"
+            className="col-span-3 mt-1 h-9 touch-none rounded-lg border border-[#f1d99a]/55 bg-[#263a2d]/82 text-[10px] font-bold uppercase tracking-[0.16em] text-[#fff0c6] shadow-md active:bg-[#708b55]"
+            onPointerDown={(event) => { event.preventDefault(); keysRef.current.add('shift'); }}
+            onPointerUp={() => keysRef.current.delete('shift')}
+            onPointerCancel={() => keysRef.current.delete('shift')}
+            onLostPointerCapture={() => keysRef.current.delete('shift')}
+          >
+            Hold to Run
+          </button>
         </div>
 
         {canTalk && !dialogueOpen && (
