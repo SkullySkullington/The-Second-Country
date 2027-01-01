@@ -31,6 +31,34 @@ const assets = [
     sha256: '05f6ff39a63e0415d95dffd5f69304613745f66ac072a248e2ab5de75d528b48',
     url: 'https://www.getcarve.app/files/sha256/05f6ff39a63e0415d95dffd5f69304613745f66ac072a248e2ab5de75d528b48/models/nature-flower.glb',
   },
+  {
+    name: 'Square Tower Base',
+    filename: 'square-tower-base.glb',
+    bytes: 2764,
+    sha256: 'f670791923fee2225b88b89bbb55c8e1e3a202f21cb64ba16bbf0d0d19d42b6f',
+    url: 'https://www.getcarve.app/files/sha256/f670791923fee2225b88b89bbb55c8e1e3a202f21cb64ba16bbf0d0d19d42b6f/models/castle-tower-square-base.glb',
+  },
+  {
+    name: 'Square Tower Section Door',
+    filename: 'square-tower-section-door.glb',
+    bytes: 15352,
+    sha256: 'f618fe264b63c33a897546b7a05a3550c8e58602511f1f5f81717f1ca6d0eec2',
+    url: 'https://www.getcarve.app/files/sha256/f618fe264b63c33a897546b7a05a3550c8e58602511f1f5f81717f1ca6d0eec2/models/castle-tower-square-mid-door.glb',
+  },
+  {
+    name: 'Square Tower Section Windows',
+    filename: 'square-tower-section-windows.glb',
+    bytes: 15900,
+    sha256: '8d7cc6f75b8f17c6397119fbc506c53cfa366adea62ee90177b45b28ca142b15',
+    url: 'https://www.getcarve.app/files/sha256/8d7cc6f75b8f17c6397119fbc506c53cfa366adea62ee90177b45b28ca142b15/models/castle-tower-square-mid-windows.glb',
+  },
+  {
+    name: 'Castle Square Tower Roof',
+    filename: 'square-tower-roof.glb',
+    bytes: 6864,
+    sha256: '86bb0e6d1a1634ccf75d93b24d923be9542358965a3b866af27ec36e126f4a13',
+    url: 'https://www.getcarve.app/files/sha256/86bb0e6d1a1634ccf75d93b24d923be9542358965a3b866af27ec36e126f4a13/models/castle-tower-square-top-roof.glb',
+  },
 ];
 
 const outputDirectory = resolve('public/assets/environment');

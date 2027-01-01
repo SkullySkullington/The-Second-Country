@@ -43,3 +43,14 @@ These are initial art-direction placeholders for the environment, not user-appro
 - SHA-256: `05f6ff39a63e0415d95dffd5f69304613745f66ac072a248e2ab5de75d528b48`.
 - Size: 5,228 bytes; 74 triangles; approximately 0.1806 × 0.2325 × 0.1811 model units.
 - Static vertex-color model, Y-up. It is instanced across flower beds to limit draw calls.
+
+## Modular Bell Tower
+
+The previous tower made from primitive cylinder/cone geometry has been removed. The interactive bell/clapper remains a small gameplay object; the surrounding tower is assembled from four matching Kenney Castle collection GLBs, each CC0 1.0.
+
+- **Square Tower Base:** https://www.getcarve.app/assets/castle-tower-square-base · 2,764 bytes · 28 triangles · SHA-256 `f670791923fee2225b88b89bbb55c8e1e3a202f21cb64ba16bbf0d0d19d42b6f`.
+- **Square Tower Section Door:** https://www.getcarve.app/assets/castle-tower-square-mid-door · 15,352 bytes · 340 triangles · SHA-256 `f618fe264b63c33a897546b7a05a3550c8e58602511f1f5f81717f1ca6d0eec2`.
+- **Square Tower Section Windows:** https://www.getcarve.app/assets/castle-tower-square-mid-windows · 15,900 bytes · 356 triangles · SHA-256 `8d7cc6f75b8f17c6397119fbc506c53cfa366adea62ee90177b45b28ca142b15`.
+- **Castle Square Tower Roof:** https://www.getcarve.app/assets/castle-tower-square-top-roof · 6,864 bytes · 115 triangles · SHA-256 `86bb0e6d1a1634ccf75d93b24d923be9542358965a3b866af27ec36e126f4a13`.
+
+All four pieces are static, vertex-colored GLBs authored Y-up with bottom-center origins. Their source pages specify CC0 1.0, free commercial use, and no attribution/signup. The tower is assembled at a shared scale of 3.7 so all modules stay aligned.

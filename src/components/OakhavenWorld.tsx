@@ -172,56 +172,34 @@ function addRibbon(
   return mesh;
 }
 
-function addBellTower(scene: THREE.Scene, x: number, z: number, colliders: Collider[]): THREE.Mesh {
-  const tower = new THREE.Group();
-  tower.position.set(x, terrainHeight(x, z), z);
-  const base = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.1, 2.45, 8, 8),
-    material('#b6a58a')
-  );
-  base.position.y = 4;
-  base.castShadow = true;
-  base.receiveShadow = true;
-  tower.add(base);
+function createBellAnchor(
+  scene: THREE.Scene,
+  x: number,
+  z: number,
+  colliders: Collider[]
+): { root: THREE.Group; bell: THREE.Mesh } {
+  const root = new THREE.Group();
+  root.position.set(x, terrainHeight(x, z), z);
 
-  const trim = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.18, 2.18, 0.32, 8),
-    material('#8f7a5d')
-  );
-  trim.position.y = 6.7;
-  tower.add(trim);
-
-  const roof = new THREE.Mesh(
-    new THREE.ConeGeometry(2.45, 3.1, 8),
-    material('#536b59')
-  );
-  roof.position.y = 9.4;
-  roof.castShadow = true;
-  tower.add(roof);
-
-  const opening = new THREE.Mesh(
-    new THREE.BoxGeometry(1.1, 1.45, 0.13),
-    material('#3f4d44')
-  );
-  opening.position.set(0, 6.2, -2.06);
-  tower.add(opening);
-
+  // The bell remains a small interactive gameplay prop. The tower around it
+  // is assembled from authored CC0 GLBs rather than primitive cylinders/cones.
   const bell = new THREE.Mesh(
     new THREE.CylinderGeometry(0.23, 0.5, 0.75, 12),
     new THREE.MeshStandardMaterial({ color: '#c69b45', metalness: 0.62, roughness: 0.34 })
   );
-  bell.position.set(0, 6.08, -1.7);
-  tower.add(bell);
+  bell.position.set(0, 7.55, 1.85);
+  root.add(bell);
 
   const clapper = new THREE.Mesh(
     new THREE.SphereGeometry(0.12, 8, 8),
     material('#6e4c27', 0.6)
   );
-  clapper.position.set(0, 5.55, -1.7);
-  tower.add(clapper);
-  scene.add(tower);
-  colliders.push({ x, z, radius: 2.8 });
-  return bell;
+  clapper.position.set(0, 7.02, 1.85);
+  root.add(clapper);
+
+  scene.add(root);
+  colliders.push({ x, z, radius: 2.65 });
+  return { root, bell };
 }
 
 function addLantern(scene: THREE.Scene, x: number, z: number): void {
@@ -794,7 +772,33 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
         if (!disposed) setEnvironmentAssetError(true);
       }
     );
-    const oldBell = addBellTower(scene, 8.5, -39, colliders);
+    const bellTower = createBellAnchor(scene, 8.5, -39, colliders);
+    const oldBell = bellTower.bell;
+    const towerScale = 3.7;
+    const towerSections = [
+      { filename: 'square-tower-base.glb', y: 0 },
+      { filename: 'square-tower-section-door.glb', y: 1.01 * towerScale },
+      { filename: 'square-tower-section-windows.glb', y: 2.02 * towerScale },
+      { filename: 'square-tower-roof.glb', y: 3.03 * towerScale },
+    ];
+    towerSections.forEach((section) => {
+      environmentLoader.load(
+        import.meta.env.BASE_URL + 'assets/environment/' + section.filename,
+        (gltf) => {
+          if (disposed) return;
+          const piece = gltf.scene.clone(true);
+          piece.position.y = section.y;
+          piece.scale.setScalar(towerScale);
+          setAuthoredModelShadows(piece);
+          bellTower.root.add(piece);
+        },
+        undefined,
+        (error) => {
+          console.error('Unable to load free CC0 bell tower part: ' + section.filename, error);
+          if (!disposed) setEnvironmentAssetError(true);
+        }
+      );
+    });
     addLantern(scene, -2.3, 5.5);
     addLantern(scene, -0.8, -9.5);
     addLantern(scene, 5.5, -23.5);

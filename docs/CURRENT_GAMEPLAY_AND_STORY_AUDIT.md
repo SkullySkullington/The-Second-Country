@@ -205,10 +205,10 @@ These are references to existing Ni no Kuni settings, not places invented by thi
 - Real rigged player and companion GLBs, downloaded and SHA-verified.
 - Camera follow, orbit, zoom, reset controls; desktop mouse and touch gestures.
 - Keyboard movement, click/tap-to-move, run, collision, interaction prompts, save-backed objective.
-- First authored environment GLBs: Red-Roof Cottage, Restored Orchard Tree, Detailed Tall Pine Tree, and instanced Wildflower. Their source/license/hash details are in assets/WORLD_ASSETS.md.
+- First authored environment GLBs: Red-Roof Cottage, Restored Orchard Tree, Detailed Tall Pine Tree, instanced Wildflower, and four modular CC0 castle-tower pieces. Their source/license/hash details are in assets/WORLD_ASSETS.md.
 
 **Still prototype / needs replacing or expansion:**
-- Bell tower and lantern props are still built from primitive Three.js geometry.
+- The bell tower is now assembled from four matching CC0 castle GLBs; its small interactive bell/clapper and the lantern props remain primitive gameplay geometry.
 - Elder Mara is still a procedural model.
 - Terrain, grass, flowers, clouds, and distant hills are mostly procedural.
 - The current 3D area is one small meadow test scene, not yet a fully explorable world with connected districts, interiors, towns, routes, and seamless quests.
