@@ -2,6 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { ArrowLeft, Footprints, MessageCircle, Sparkles } from 'lucide-react';
 import { sound } from '../game/audio';
+import {
+  isWalkableWorldPosition,
+  isWithinWorldInteractionRange,
+  normalizeWorldDirection,
+} from '../game/world/oakhavenMovement';
 
 interface OakhavenWorldProps {
   onClose: () => void;
@@ -600,14 +605,6 @@ export function OakhavenWorld({ onClose }: OakhavenWorldProps) {
     let talkUiTimer = 0;
     let frame = 0;
 
-    const canStandAt = (x: number, z: number) => {
-      if (Math.abs(x) > WORLD_LIMIT || z < -WORLD_LIMIT || z > 26) return false;
-      for (const collider of colliders) {
-        if (Math.hypot(x - collider.x, z - collider.z) < collider.radius + 0.48) return false;
-      }
-      return true;
-    };
-
     const handlePointerDown = (event: PointerEvent) => {
       if (dialogueRef.current) return;
       const rect = renderer.domElement.getBoundingClientRect();
@@ -674,9 +671,9 @@ export function OakhavenWorld({ onClose }: OakhavenWorldProps) {
       worldTime += delta;
       const forwardInput = Number(keys.has('w') || keys.has('arrowup')) - Number(keys.has('s') || keys.has('arrowdown'));
       const sideInput = Number(keys.has('d') || keys.has('arrowright')) - Number(keys.has('a') || keys.has('arrowleft'));
-      movement.set(sideInput, 0, -forwardInput);
+      const direction = normalizeWorldDirection(sideInput, -forwardInput);
+      movement.set(direction.x, 0, direction.z);
       if (movement.lengthSq() > 0) {
-        movement.normalize();
         hasTarget = false;
         targetMarker.visible = false;
       }
@@ -701,8 +698,8 @@ export function OakhavenWorld({ onClose }: OakhavenWorldProps) {
         const stepZ = desired.z * speed * delta;
         const nextX = player.root.position.x + stepX;
         const nextZ = player.root.position.z + stepZ;
-        if (canStandAt(nextX, player.root.position.z)) player.root.position.x = nextX;
-        if (canStandAt(player.root.position.x, nextZ)) player.root.position.z = nextZ;
+        if (isWalkableWorldPosition(nextX, player.root.position.z, colliders)) player.root.position.x = nextX;
+        if (isWalkableWorldPosition(player.root.position.x, nextZ, colliders)) player.root.position.z = nextZ;
         player.root.position.y = terrainHeight(player.root.position.x, player.root.position.z);
         player.root.rotation.y = Math.atan2(desired.x, -desired.z);
         walkTime += delta * (sprinting ? 13 : 9);
@@ -717,11 +714,13 @@ export function OakhavenWorld({ onClose }: OakhavenWorldProps) {
       player.rightLeg.rotation.x = -swing;
       player.cape.rotation.x = Math.sin(worldTime * 2.3) * 0.035 + Math.abs(swing) * 0.04;
 
-      const npcDistance = Math.hypot(
-        player.root.position.x - npc.root.position.x,
-        player.root.position.z - npc.root.position.z
+      const isNearby = isWithinWorldInteractionRange(
+        player.root.position.x,
+        player.root.position.z,
+        npc.root.position.x,
+        npc.root.position.z,
+        3.25
       );
-      const isNearby = npcDistance < 3.25;
       talkUiTimer += delta;
       if (talkUiTimer > 0.12) {
         talkUiTimer = 0;
