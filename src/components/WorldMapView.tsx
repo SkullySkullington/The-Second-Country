@@ -1521,7 +1521,7 @@ export function WorldMapView({
       )}
 
       {worldOpen && (
-        <OakhavenWorld
+        <PaintedOakhavenWorld
           progress={save.oakhavenProgress}
           onUpdateProgress={onUpdateOakhavenProgress}
           onClose={() => {

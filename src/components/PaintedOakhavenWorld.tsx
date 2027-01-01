@@ -181,12 +181,23 @@ export function PaintedOakhavenWorld({
           x: clamp(next.x - facingRef.current * 5.2, WORLD_BOUNDS.minX, WORLD_BOUNDS.maxX),
           y: clamp(next.y + 1.5, WORLD_BOUNDS.minY, WORLD_BOUNDS.maxY),
         };
-        const companionNext = {
-          x: companionRef.current.x + (companionTarget.x - companionRef.current.x) * follow,
-          y: companionRef.current.y + (companionTarget.y - companionRef.current.y) * follow,
-        };
+        const remainingCompanionDistance = distanceInPixels(
+          companionRef.current,
+          companionTarget,
+          rect.width,
+          rect.height
+        );
+        const companionNext = remainingCompanionDistance < 1.5
+          ? companionTarget
+          : {
+              x: companionRef.current.x + (companionTarget.x - companionRef.current.x) * follow,
+              y: companionRef.current.y + (companionTarget.y - companionRef.current.y) * follow,
+            };
+        const companionChanged =
+          Math.abs(companionNext.x - companionRef.current.x) > 0.001 ||
+          Math.abs(companionNext.y - companionRef.current.y) > 0.001;
         companionRef.current = companionNext;
-        setCompanion(companionNext);
+        if (companionChanged) setCompanion(companionNext);
 
         if (time - lastUiUpdate > 90) {
           const keeperDistance = distanceInPixels(next, KEEPER_POINT, rect.width, rect.height);
@@ -203,7 +214,7 @@ export function PaintedOakhavenWorld({
     return () => window.cancelAnimationFrame(frame);
   }, [conversation]);
 
-  const handleScenePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+  const handleScenePointerDown = (event: React.PointerEvent<HTMLElement>) => {
     if ((event.target as HTMLElement).closest('button')) return;
     if (event.button !== 0) return;
     moveToPointer(event.clientX, event.clientY);
