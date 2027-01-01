@@ -17,6 +17,20 @@ const assets = [
     sha256: 'a77500dd9ddca6bf9f57d15c57a2b91c36f64f9cb1854bbb2e11d46bd8c511a0',
     url: 'https://www.getcarve.app/files/sha256/a77500dd9ddca6bf9f57d15c57a2b91c36f64f9cb1854bbb2e11d46bd8c511a0/models/rebuild-tree-restored.glb',
   },
+  {
+    name: 'Detailed Tall Pine Tree',
+    filename: 'detailed-pine-tree.glb',
+    bytes: 9716,
+    sha256: '6174e69fe52efc68930e84e4c2ee2c98c9226a7d60038235427dd6f417ddcb04',
+    url: 'https://www.getcarve.app/files/sha256/6174e69fe52efc68930e84e4c2ee2c98c9226a7d60038235427dd6f417ddcb04/models/nature-tall-pine-tree-detailed.glb',
+  },
+  {
+    name: 'Wildflower',
+    filename: 'flower.glb',
+    bytes: 5228,
+    sha256: '05f6ff39a63e0415d95dffd5f69304613745f66ac072a248e2ab5de75d528b48',
+    url: 'https://www.getcarve.app/files/sha256/05f6ff39a63e0415d95dffd5f69304613745f66ac072a248e2ab5de75d528b48/models/nature-flower.glb',
+  },
 ];
 
 const outputDirectory = resolve('public/assets/environment');

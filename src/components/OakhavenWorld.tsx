@@ -738,6 +738,7 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
       (gltf) => {
         if (disposed) return;
         treeAnchors.forEach(([x, z, scale], index) => {
+          if (index % 3 !== 0) return;
           const tree = gltf.scene.clone(true);
           tree.position.set(x, terrainHeight(x, z), z);
           tree.scale.setScalar(scale);
@@ -750,6 +751,27 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
       undefined,
       (error) => {
         console.error('Unable to load free CC0 orchard tree model.', error);
+        if (!disposed) setEnvironmentAssetError(true);
+      }
+    );
+    environmentLoader.load(
+      import.meta.env.BASE_URL + 'assets/environment/detailed-pine-tree.glb',
+      (gltf) => {
+        if (disposed) return;
+        treeAnchors.forEach(([x, z, scale], index) => {
+          if (index % 3 === 0) return;
+          const tree = gltf.scene.clone(true);
+          tree.position.set(x, terrainHeight(x, z), z);
+          tree.scale.setScalar(scale * 1.78);
+          tree.rotation.y = index * 1.19;
+          setAuthoredModelShadows(tree);
+          windParts.push(tree);
+          scene.add(tree);
+        });
+      },
+      undefined,
+      (error) => {
+        console.error('Unable to load free CC0 detailed pine tree model.', error);
         if (!disposed) setEnvironmentAssetError(true);
       }
     );
@@ -824,42 +846,77 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
     grass.instanceMatrix.needsUpdate = true;
     scene.add(grass);
 
-    const flowerGeometry = new THREE.SphereGeometry(0.095, 10, 8);
-    const flowerMaterial = new THREE.MeshStandardMaterial({ color: '#f6e5b0', roughness: 0.72 });
-    const flowers = new THREE.InstancedMesh(flowerGeometry, flowerMaterial, 280);
-    const flowerCenterGeometry = new THREE.SphereGeometry(0.045, 8, 6);
-    const flowerCenterMaterial = new THREE.MeshStandardMaterial({ color: '#dba44e', roughness: 0.7 });
-    const flowerCenters = new THREE.InstancedMesh(flowerCenterGeometry, flowerCenterMaterial, 56);
-    const flowerDummy = new THREE.Object3D();
-    const flowerCenterDummy = new THREE.Object3D();
-    for (let i = 0; i < 56; i += 1) {
-      const x = (random() - 0.5) * 58;
-      const z = (random() - 0.5) * 58;
-      const flowerY = terrainHeight(x, z) + 0.2;
-      for (let petal = 0; petal < 5; petal += 1) {
-        const angle = (Math.PI * 2 * petal) / 5;
-        flowerDummy.position.set(
-          x + Math.cos(angle) * 0.12,
-          flowerY,
-          z + Math.sin(angle) * 0.12
-        );
-        flowerDummy.rotation.set(0, -angle, 0);
-        flowerDummy.scale.set(0.86, 0.58, 1);
-        flowerDummy.updateMatrix();
-        flowers.setMatrixAt(i * 5 + petal, flowerDummy.matrix);
-        const bloomColors = ['#fff0c8', '#e6b7a9', '#c9c6e8', '#f0d994'];
-        flowers.setColorAt(i * 5 + petal, new THREE.Color(bloomColors[i % bloomColors.length]));
-      }
-      flowerCenterDummy.position.set(x, flowerY + 0.025, z);
-      flowerCenterDummy.scale.setScalar(0.95);
-      flowerCenterDummy.updateMatrix();
-      flowerCenters.setMatrixAt(i, flowerCenterDummy.matrix);
+    const flowerAnchors: Array<{ x: number; z: number; scale: number; yaw: number }> = [];
+    const flowerAttemptLimit = 240;
+    let flowerAttempts = 0;
+    while (flowerAnchors.length < 84 && flowerAttempts < flowerAttemptLimit) {
+      flowerAttempts += 1;
+      const clusterX = (random() - 0.5) * 58;
+      const clusterZ = (random() - 0.5) * 58;
+      const alongPath = roadPoints.some((point) => Math.hypot(point.x - clusterX, point.z - clusterZ) < 2.2);
+      const nearHouse =
+        Math.hypot(clusterX + 16, clusterZ + 22) < 5.2 ||
+        Math.hypot(clusterX - 19, clusterZ + 29) < 5.2;
+      if (alongPath || nearHouse) continue;
+      const angle = random() * Math.PI * 2;
+      const spread = 0.14 + random() * 0.28;
+      flowerAnchors.push({
+        x: clusterX + Math.cos(angle) * spread,
+        z: clusterZ + Math.sin(angle) * spread,
+        scale: 1.25 + random() * 0.85,
+        yaw: random() * Math.PI * 2,
+      });
     }
-    flowers.instanceMatrix.needsUpdate = true;
-    if (flowers.instanceColor) flowers.instanceColor.needsUpdate = true;
-    flowerCenters.instanceMatrix.needsUpdate = true;
-    scene.add(flowers);
-    scene.add(flowerCenters);
+
+    environmentLoader.load(
+      import.meta.env.BASE_URL + 'assets/environment/flower.glb',
+      (gltf) => {
+        if (disposed) return;
+        let sourceMesh: THREE.Mesh | null = null;
+        gltf.scene.traverse((object) => {
+          const mesh = object as THREE.Mesh;
+          if (!sourceMesh && mesh.isMesh) sourceMesh = mesh;
+        });
+        if (!sourceMesh) {
+          console.error('The CC0 flower GLB contained no mesh.');
+          setEnvironmentAssetError(true);
+          return;
+        }
+
+        sourceMesh.updateWorldMatrix(true, false);
+        const instances = new THREE.InstancedMesh(
+          sourceMesh.geometry,
+          sourceMesh.material,
+          flowerAnchors.length
+        );
+        const flowerDummy = new THREE.Object3D();
+        const sourceTransform = sourceMesh.matrixWorld.clone();
+        flowerAnchors.forEach((anchor, index) => {
+          flowerDummy.position.set(
+            anchor.x,
+            terrainHeight(anchor.x, anchor.z),
+            anchor.z
+          );
+          flowerDummy.rotation.y = anchor.yaw;
+          flowerDummy.scale.setScalar(anchor.scale);
+          flowerDummy.updateMatrix();
+          instances.setMatrixAt(
+            index,
+            flowerDummy.matrix.clone().multiply(sourceTransform)
+          );
+        });
+        instances.instanceMatrix.needsUpdate = true;
+        instances.castShadow = true;
+        instances.receiveShadow = true;
+        instances.computeBoundingSphere();
+        scene.add(instances);
+      },
+      undefined,
+      (error) => {
+        console.error('Unable to load free CC0 flower model.', error);
+        if (!disposed) setEnvironmentAssetError(true);
+      }
+    );
 
     const cloudParts: THREE.Group[] = [];
     for (let i = 0; i < 5; i += 1) {

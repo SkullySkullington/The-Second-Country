@@ -205,7 +205,7 @@ These are references to existing Ni no Kuni settings, not places invented by thi
 - Real rigged player and companion GLBs, downloaded and SHA-verified.
 - Camera follow, orbit, zoom, reset controls; desktop mouse and touch gestures.
 - Keyboard movement, click/tap-to-move, run, collision, interaction prompts, save-backed objective.
-- First authored environment GLBs: Red-Roof Cottage and Restored Orchard Tree. Their source/license/hash details are in assets/WORLD_ASSETS.md.
+- First authored environment GLBs: Red-Roof Cottage, Restored Orchard Tree, Detailed Tall Pine Tree, and instanced Wildflower. Their source/license/hash details are in assets/WORLD_ASSETS.md.
 
 **Still prototype / needs replacing or expansion:**
 - Bell tower and lantern props are still built from primitive Three.js geometry.
