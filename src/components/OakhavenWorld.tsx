@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Footprints, MessageCircle, Sparkles } from 'lucide-react';
 import { sound } from '../game/audio';
 import { OakhavenProgress } from '../game/types';
@@ -856,6 +857,7 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
   const [dialogueOpen, setDialogueOpen] = useState(false);
   const [dialogueMessage, setDialogueMessage] = useState('');
   const [webglError, setWebglError] = useState(false);
+  const [playerAssetError, setPlayerAssetError] = useState(false);
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -873,6 +875,7 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
     const host = hostRef.current;
     if (!host) return undefined;
 
+    let disposed = false;
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -1109,9 +1112,76 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
       scene.add(cloud);
     }
 
-    const player = createPerson('#587c68', '#d8bd7d', '#654632', '#e8bd93');
+    // Linden is a real skinned CC0 GLB. The asset-sync script downloads this
+    // SHA-pinned model before dev/build; do not recreate him with primitives.
+    const player = { root: new THREE.Group() };
     player.root.position.set(0, terrainHeight(0, 15), 15);
+    player.root.rotation.y = Math.PI; // Carve characters face +Z; Oakhaven's opening path is -Z.
+    player.root.scale.setScalar(1.22);
     scene.add(player.root);
+
+    let playerMixer: THREE.AnimationMixer | null = null;
+    let activePlayerAction: THREE.AnimationAction | null = null;
+    let activePlayerActionName = '';
+    const playerActions = new Map<string, THREE.AnimationAction>();
+    const playPlayerAnimation = (name: string) => {
+      const action = playerActions.get(name);
+      if (!action || activePlayerActionName === name) return;
+      action.reset();
+      action.enabled = true;
+      action.setEffectiveTimeScale(1);
+      action.setEffectiveWeight(1);
+      action.fadeIn(activePlayerAction ? 0.18 : 0.08).play();
+      activePlayerAction?.fadeOut(0.18);
+      activePlayerAction = action;
+      activePlayerActionName = name;
+    };
+
+    const playerLoader = new GLTFLoader();
+    playerLoader.load(
+      `${import.meta.env.BASE_URL}assets/characters/linden.glb`,
+      (gltf) => {
+        if (disposed) {
+          gltf.scene.traverse((object) => {
+            const mesh = object as THREE.Mesh;
+            if (mesh.geometry) mesh.geometry.dispose();
+            if (mesh.material) {
+              const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+              materials.forEach((item) => item.dispose());
+            }
+          });
+          return;
+        }
+
+        gltf.scene.traverse((object) => {
+          const mesh = object as THREE.Mesh;
+          if (mesh.isMesh || mesh.isSkinnedMesh) {
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+          }
+        });
+        player.root.add(gltf.scene);
+        playerMixer = new THREE.AnimationMixer(gltf.scene);
+        gltf.animations.forEach((clip) => {
+          const name = clip.name.trim().toLowerCase();
+          const action = playerMixer!.clipAction(clip);
+          if (['idle', 'walk', 'run'].includes(name)) {
+            action.setLoop(THREE.LoopRepeat, Infinity);
+          } else {
+            action.setLoop(THREE.LoopOnce, 1);
+            action.clampWhenFinished = true;
+          }
+          playerActions.set(name, action);
+        });
+        playPlayerAnimation('idle');
+        setPlayerAssetError(false);
+      },
+      undefined,
+      (error) => {
+        console.error('Unable to load Linden CC0 character model.', error);
+        if (!disposed) setPlayerAssetError(true);
+      }
+    );
 
     const bramble = createBramble();
     bramble.root.position.set(-1.35, terrainHeight(-1.35, 16.2), 16.2);
@@ -1260,28 +1330,29 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
         if (isWalkableWorldPosition(nextX, player.root.position.z, colliders)) player.root.position.x = nextX;
         if (isWalkableWorldPosition(player.root.position.x, nextZ, colliders)) player.root.position.z = nextZ;
         player.root.position.y = terrainHeight(player.root.position.x, player.root.position.z);
-        player.root.rotation.y = Math.atan2(desired.x, -desired.z);
+        // The imported Linden GLB faces +Z, unlike the old procedural rig.
+        player.root.rotation.y = Math.atan2(desired.x, desired.z);
         desiredCameraDirection.set(desired.x, 0, desired.z).normalize();
         walkTime += delta * (sprinting ? 13 : 9);
       } else {
         walkTime += delta * 2;
       }
 
-      const swing = walking && !dialogueRef.current ? Math.sin(walkTime) * 0.58 : 0;
-      player.leftArm.rotation.x = -swing * 0.7;
-      player.rightArm.rotation.x = swing * 0.7;
-      player.leftLeg.rotation.x = swing;
-      player.rightLeg.rotation.x = -swing;
-      player.cape.rotation.x = Math.sin(worldTime * 2.3) * 0.035 + Math.abs(swing) * 0.04;
+      const desiredAnimation = walking && !dialogueRef.current
+        ? (keys.has('shift') ? 'run' : 'walk')
+        : 'idle';
+      playPlayerAnimation(desiredAnimation);
+      playerMixer?.update(delta);
 
-      const companionOffset = new THREE.Vector3(-1.15, 0, 1.25).applyAxisAngle(
+      // The companion trails to Linden's left and behind his +Z-facing rig.
+      const companionOffset = new THREE.Vector3(-1.15, 0, -1.25).applyAxisAngle(
         new THREE.Vector3(0, 1, 0),
         player.root.rotation.y
       );
       const companionTarget = player.root.position.clone().add(companionOffset);
       companionTarget.y = terrainHeight(companionTarget.x, companionTarget.z);
       bramble.root.position.lerp(companionTarget, 1 - Math.pow(0.0005, delta));
-      bramble.root.rotation.y = player.root.rotation.y;
+      bramble.root.rotation.y = player.root.rotation.y + Math.PI;
       bramble.body.position.y = 0.72 + Math.sin(worldTime * 4.2) * 0.045;
       bramble.tail.rotation.x = -0.18 + Math.sin(worldTime * 5.4) * 0.24;
 
@@ -1356,6 +1427,7 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
     animate();
 
     return () => {
+      disposed = true;
       window.cancelAnimationFrame(frame);
       resizeObserver.disconnect();
       renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
@@ -1408,6 +1480,16 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
   return (
     <div className="fixed inset-0 z-[80] bg-[#b7c9b4] text-[#30271c]" role="dialog" aria-modal="true" aria-label="Explore the Oakhaven 3D world">
       <div ref={hostRef} className="absolute inset-0 overflow-hidden">
+        {playerAssetError && (
+          <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#26352d]/95 p-6 text-center text-[#f8edcf]">
+            <div className="max-w-md rounded-2xl border border-[#dfc58d]/50 bg-[#17231e]/90 p-7">
+              <h2 className="font-display text-2xl font-bold">Linden's character could not load</h2>
+              <p className="mt-2 text-sm text-[#d9d0b9]">The SHA-verified, free CC0 character file was not available. Reload the game after the asset download succeeds; this scene will not substitute the old placeholder model.</p>
+              <button onClick={onClose} className="mt-5 rounded-lg bg-[#d7b66f] px-5 py-2 text-sm font-bold text-[#30271c]">Return to the map</button>
+            </div>
+          </div>
+        )}
+
         {webglError && (
           <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#26352d] p-6 text-center text-[#f8edcf]">
             <div className="max-w-md rounded-2xl border border-[#dfc58d]/50 bg-[#17231e]/90 p-7">

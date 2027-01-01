@@ -9,7 +9,10 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/game/*.test.ts src/game/world/*.test.ts"
+    "test": "tsx --test src/game/*.test.ts src/game/world/*.test.ts",
+    "predev": "node scripts/fetch-cc0-character.mjs",
+    "prebuild": "node scripts/fetch-cc0-character.mjs",
+    "assets:fetch": "node scripts/fetch-cc0-character.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
