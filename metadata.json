@@ -1,6 +1,6 @@
 {
-  "name": "Remix Ghibli Fan Game Creator",
-  "description": "Build authentic Ni no Kuni fan games featuring classic Studio Ghibli art styles and traditional combat mechanics.",
+  "name": "The Second Country",
+  "description": "An original storybook fantasy RPG set in Oakhaven, combining real-time exploration, creature companions, rune magic, action combat, and kingdom restoration.",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
