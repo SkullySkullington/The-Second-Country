@@ -963,9 +963,16 @@ export function OakhavenWorld({ onClose }: OakhavenWorldProps) {
         </div>
 
         {canTalk && !dialogueOpen && (
-          <div className="pointer-events-none absolute bottom-20 left-1/2 z-10 -translate-x-1/2 rounded-full border border-[#f4dfaa]/65 bg-[#28392b]/90 px-4 py-2 text-sm font-semibold text-[#fff3d3] shadow-xl">
-            <span className="inline-flex items-center gap-2"><MessageCircle className="h-4 w-4 text-[#f2d17f]" /> Press E to speak with Elder Mara</span>
-          </div>
+          <button
+            onClick={() => {
+              dialogueRef.current = true;
+              setDialogueOpen(true);
+              sound.playPageTurn();
+            }}
+            className="absolute bottom-20 left-1/2 z-20 -translate-x-1/2 rounded-full border border-[#f4dfaa]/65 bg-[#28392b]/95 px-4 py-2.5 text-sm font-semibold text-[#fff3d3] shadow-xl transition hover:bg-[#40583d] active:scale-95"
+          >
+            <span className="inline-flex items-center gap-2"><MessageCircle className="h-4 w-4 text-[#f2d17f]" /> Speak with Elder Mara <span className="hidden sm:inline text-[10px] opacity-70">· E</span></span>
+          </button>
         )}
 
         {dialogueOpen && (
