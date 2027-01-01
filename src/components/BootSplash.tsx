@@ -1,212 +1,127 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { sound } from '../game/audio';
 
 interface BootSplashProps {
   onComplete: () => void;
 }
 
-const STAGE_DURATION_MS = 2500;
+const BOOT_DURATION_MS = 2100;
 
 export function BootSplash({ onComplete }: BootSplashProps) {
-  const [stage, setStage] = useState<0 | 1 | 2>(0);
-  const [phase, setPhase] = useState<'in' | 'hold' | 'out'>('in');
+  const completeRef = useRef(onComplete);
+  const finishedRef = useRef(false);
 
   useEffect(() => {
-    setPhase('in');
-    const hold = window.setTimeout(() => setPhase('hold'), 90);
-    const out = window.setTimeout(() => setPhase('out'), STAGE_DURATION_MS - 420);
-    const next = window.setTimeout(() => {
-      if (stage < 2) {
-        setStage((s) => (s + 1) as 0 | 1 | 2);
-      } else {
-        onComplete();
-      }
-    }, STAGE_DURATION_MS);
+    completeRef.current = onComplete;
+  }, [onComplete]);
 
-    return () => {
-      window.clearTimeout(hold);
-      window.clearTimeout(out);
-      window.clearTimeout(next);
+  useEffect(() => {
+    const finish = (withChime: boolean) => {
+      if (finishedRef.current) return;
+      finishedRef.current = true;
+      if (withChime) {
+        sound.unlock();
+        sound.playLogoChime(0);
+      }
+      completeRef.current();
     };
-  }, [stage, onComplete]);
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        finish(true);
+      }
+    };
+
+    const timer = window.setTimeout(() => finish(false), BOOT_DURATION_MS);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
 
   const handleAdvance = () => {
+    if (finishedRef.current) return;
+    finishedRef.current = true;
     sound.unlock();
-    sound.playLogoChime(stage);
-    if (stage < 2) {
-      setStage((s) => (s + 1) as 0 | 1 | 2);
-    } else {
-      onComplete();
-    }
+    sound.playLogoChime(0);
+    completeRef.current();
   };
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        handleAdvance();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  });
-
-  const bgClass =
-    stage === 0
-      ? 'bg-[#f8f3e8] text-[#241c14]'
-      : stage === 1
-      ? 'bg-[#fffaf2] text-[#221912]'
-      : 'bg-[#122638] text-[#f8f3e6]';
-
-  const visible = phase === 'hold';
-
   return (
-    <div
-      data-boot-stage={stage}
+    <main
       onClick={handleAdvance}
-      className={`relative w-full h-full flex flex-col items-center justify-center cursor-default select-none overflow-hidden transition-colors duration-500 ${bgClass}`}
+      role="button"
+      tabIndex={0}
+      aria-label="Continue to The Second Country"
+      className="relative flex h-full w-full cursor-default select-none items-center justify-center overflow-hidden bg-[#eef0df] text-[#29443e]"
+      style={{
+        background:
+          'radial-gradient(ellipse at 50% 42%, rgba(255,255,249,0.98) 0%, rgba(239,239,218,0.98) 58%, rgba(215,222,201,1) 100%)',
+      }}
     >
-      {/* Subtle theatrical radial vignette */}
       <div
-        className="absolute inset-0 pointer-events-none"
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
         style={{
           background:
-            stage === 2
-              ? 'radial-gradient(circle at center, rgba(255,228,162,0.09) 0%, rgba(7,16,26,0.58) 100%)'
-              : 'radial-gradient(circle at center, rgba(255,255,255,0) 42%, rgba(110,84,46,0.09) 100%)',
+            'radial-gradient(circle at 50% 45%, transparent 34%, rgba(92,106,77,0.10) 100%)',
         }}
       />
 
-      {/* Bare, unhurried studio ident */}
-      <div
-        className={`relative z-10 flex flex-col items-center text-center px-6 transition-all duration-700 ease-out ${
-          visible ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-[0.97] translate-y-1'
-        }`}
-      >
-        {stage === 0 && (
-          <>
-            <svg
-              viewBox="0 0 120 120"
-              className="w-24 h-24 md:w-28 md:h-28 mb-5"
-              aria-hidden="true"
-            >
-              <defs>
-                <linearGradient id="lvl4Gold" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#f0cb66" />
-                  <stop offset="55%" stopColor="#cf8e29" />
-                  <stop offset="100%" stopColor="#945b17" />
-                </linearGradient>
-              </defs>
-              <polygon
-                points="60,8 106,36 106,84 60,112 14,84 14,36"
-                fill="url(#lvl4Gold)"
-                stroke="#442d12"
-                strokeWidth="3.2"
-              />
-              <polygon
-                points="60,19 95,41 95,79 60,101 25,79 25,41"
-                fill="#faf4e6"
-                stroke="#cf8e29"
-                strokeWidth="1.8"
-              />
-              <path
-                d="M66 33 L41 69 H64 V86 H75 V69 H82 V59 H75 V33 Z M64 47 V59 H55 Z"
-                fill="#291d10"
-              />
-            </svg>
-            <div className="font-display text-4xl md:text-6xl font-bold tracking-[0.12em] text-[#241b12]">
-              LEVEL<span className="text-[#c07e20]">-4</span>
-            </div>
-            <div className="mt-3 h-px w-36 bg-gradient-to-r from-transparent via-[#c07e20]/75 to-transparent" />
-            <p className="mt-2.5 text-xs tracking-[0.3em] uppercase font-medium text-[#6a563b]">
-              Interactive Storyworks
-            </p>
-          </>
-        )}
+      <div className="relative z-10 flex flex-col items-center px-6 text-center animate-prologue-in">
+        <svg
+          viewBox="0 0 160 120"
+          className="mb-6 h-28 w-36 sm:h-32 sm:w-44"
+          fill="none"
+          aria-hidden="true"
+        >
+          <path
+            d="M80 100 C77 79 78 55 81 22"
+            stroke="#66815d"
+            strokeWidth="2.8"
+            strokeLinecap="round"
+          />
+          <path
+            d="M80 72 C58 69 43 55 40 34 C60 34 76 46 80 72"
+            stroke="#66815d"
+            strokeWidth="2.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M81 60 C101 57 116 43 120 22 C100 22 85 34 81 60"
+            stroke="#66815d"
+            strokeWidth="2.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M80 99 C62 88 52 85 38 87 M80 99 C98 88 108 85 122 87"
+            stroke="#b18a4c"
+            strokeWidth="2"
+            strokeLinecap="round"
+          />
+          <path
+            d="M80 10 C83 15 87 18 93 20 C87 22 83 26 80 32 C77 26 73 22 67 20 C73 18 77 15 80 10"
+            fill="#d9b56a"
+          />
+          <circle cx="80" cy="20" r="22" stroke="#d9b56a" strokeOpacity="0.55" />
+        </svg>
 
-        {stage === 1 && (
-          <>
-            <svg
-              viewBox="0 0 220 96"
-              className="w-44 md:w-52 h-auto mb-3"
-              aria-hidden="true"
-            >
-              <defs>
-                <linearGradient id="kcArc" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="#c93124" />
-                  <stop offset="55%" stopColor="#e6641f" />
-                  <stop offset="100%" stopColor="#eba924" />
-                </linearGradient>
-              </defs>
-              <path
-                d="M22 66 C48 16, 134 10, 198 48 C144 34, 68 42, 34 76 Z"
-                fill="url(#kcArc)"
-              />
-              <path
-                d="M44 74 C82 48, 146 44, 192 64 C146 62, 92 68, 56 84 Z"
-                fill="#b82929"
-                opacity="0.9"
-              />
-              <circle cx="176" cy="24" r="6.5" fill="#eba924" />
-            </svg>
-            <div className="font-display text-4xl md:text-6xl font-bold tracking-[0.08em]">
-              <span className="text-[#b82924]">KANDI</span>{' '}
-              <span className="text-[#211913]">CAMCO</span>
-            </div>
-            <p className="mt-2.5 text-xs tracking-[0.34em] uppercase font-medium text-[#754929]">
-              Entertainment
-            </p>
-          </>
-        )}
-
-        {stage === 2 && (
-          <>
-            <svg
-              viewBox="0 0 120 120"
-              className="w-24 h-24 md:w-28 md:h-28 mb-5"
-              aria-hidden="true"
-            >
-              <circle
-                cx="60"
-                cy="60"
-                r="49"
-                fill="none"
-                stroke="#e8cc84"
-                strokeWidth="1.5"
-                strokeDasharray="2 4"
-                opacity="0.55"
-              />
-              <circle cx="60" cy="60" r="41" fill="#18344c" stroke="#f0d794" strokeWidth="2.2" />
-              <path
-                d="M60 25 C46 37, 41 54, 35 71 C43 67, 51 66, 60 66 C69 66, 77 67, 85 71 C79 54, 74 37, 60 25 Z"
-                fill="#f2d896"
-              />
-              <circle cx="60" cy="72" r="4.5" fill="#f7c85c" />
-              <path
-                d="M52 25 Q60 16 68 25"
-                fill="none"
-                stroke="#f0d794"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-              />
-            </svg>
-            <div className="font-display text-3xl md:text-5xl font-bold tracking-[0.12em] text-[#faf3e0]">
-              STUDIO <span className="text-[#ecc464]">BELLFLOWER</span>
-            </div>
-            <div className="mt-3 h-px w-40 bg-gradient-to-r from-transparent via-[#ecc464]/70 to-transparent" />
-            <p className="mt-2.5 text-xs tracking-[0.28em] uppercase font-medium text-[#cddde9]">
-              Hand-Painted Animation
-            </p>
-          </>
-        )}
+        <p className="font-display text-4xl font-semibold tracking-[-0.035em] sm:text-6xl">
+          The Second Country
+        </p>
+        <span className="mt-4 h-px w-36 bg-gradient-to-r from-transparent via-[#b18a4c]/75 to-transparent" />
+        <p className="mt-3 text-[10px] font-semibold uppercase tracking-[0.32em] text-[#63765d] sm:text-xs">
+          An illustrated fantasy adventure
+        </p>
       </div>
 
-      {/* Silent theatrical fade-to-black curtain between studio cards */}
-      <div
-        className={`absolute inset-0 bg-[#120d08] pointer-events-none transition-opacity duration-500 ${
-          phase === 'out' ? 'opacity-90' : 'opacity-0'
-        }`}
-      />
-    </div>
+      <p className="absolute bottom-7 text-[10px] tracking-[0.22em] text-[#6c806a]/75">
+        PRESS ANY KEY TO CONTINUE
+      </p>
+    </main>
   );
 }

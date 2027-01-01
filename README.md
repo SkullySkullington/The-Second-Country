@@ -11,7 +11,7 @@ The guiding goal is to make the world feel like a place to inhabit: readable mov
 - Familiar feeding, stat growth, metamorphosis, and party progression.
 - Spellbook, rune tracing, alchemy, errands, and exploration rewards.
 - Oakhaven town, kingdom building, life jobs, and the Hearthstrider walking-house sanctuary.
-- First 3D world slice: Oakhaven Meadow, with imported CC0-skinned-and-animated Linden and Bramble characters, Elder Mara, and the persistent **Ring the Old Bell** first-journey objective.
+- Third-person 3D meadow prototype with movement, collision, camera and interactions. It remains playable as a movement reference while the exploration renderer is redesigned toward hand-painted 2.5D.
 
 ## Run locally
 
@@ -79,3 +79,8 @@ The Oakhaven player and Bramble companion now use real skinned CC0 models with s
 ## Project design reference
 
 The current Google AI Studio-generated story and world are not treated as approved canon. See [Current Gameplay & Story Audit](docs/CURRENT_GAMEPLAY_AND_STORY_AUDIT.md) for a play-by-play inventory that distinguishes implemented systems, borrowed Ni no Kuni references, and undecided/generated content.
+
+
+## Visual direction
+
+The art direction is being revised away from low-poly / primitive-geometry 3D toward an original hand-painted 2.5D fantasy RPG. The title/boot presentation is being simplified, and exploration will move toward painted environment layers and expressive 2D characters while preserving working movement and gameplay systems. See [Art Direction & Free Asset Pipeline](docs/ART_DIRECTION_AND_ASSET_PIPELINE.md) for the style lock, prompt templates, free-generation constraints and migration gates.
