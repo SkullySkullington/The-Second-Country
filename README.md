@@ -11,7 +11,7 @@ The guiding goal is to make the world feel like a place to inhabit: readable mov
 - Familiar feeding, stat growth, metamorphosis, and party progression.
 - Spellbook, rune tracing, alchemy, errands, and exploration rewards.
 - Oakhaven town, kingdom building, life jobs, and the Hearthstrider walking-house sanctuary.
-- Third-person 3D meadow prototype with movement, collision, camera and interactions. It remains playable as a movement reference while the exploration renderer is redesigned toward hand-painted 2.5D.
+- Hand-painted 2.5D valley exploration with illustrated player/familiar sprites, keyboard and click-to-move controls, mobile D-pad, NPC interaction and a bell objective.
 
 ## Run locally
 
@@ -84,3 +84,8 @@ The current Google AI Studio-generated story and world are not treated as approv
 ## Visual direction
 
 The art direction is being revised away from low-poly / primitive-geometry 3D toward an original hand-painted 2.5D fantasy RPG. The title/boot presentation is being simplified, and exploration will move toward painted environment layers and expressive 2D characters while preserving working movement and gameplay systems. See [Art Direction & Free Asset Pipeline](docs/ART_DIRECTION_AND_ASSET_PIPELINE.md) for the style lock, prompt templates, free-generation constraints and migration gates.
+
+
+## Painted world controls
+
+The **Painted World** preview is a 2.5D exploration scene. Use WASD or the arrow keys to move, click/tap the ground to walk to a point, and press E to interact with the valley keeper or the old bell. The on-screen directional pad supports touch devices. The scene reuses the game's current saved first-journey progress.

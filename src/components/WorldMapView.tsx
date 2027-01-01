@@ -68,7 +68,7 @@ import { CornerFiligree, DoubleSignIcon, LocketIcon } from './Icons';
 import { CompanionTab, WizardsCompanion } from './WizardsCompanion';
 import { TownHubModal } from './TownHubModal';
 import { ExploreSceneModal } from './ExploreSceneModal';
-import { OakhavenWorld } from './OakhavenWorld';
+import { PaintedOakhavenWorld } from './PaintedOakhavenWorld';
 import { WishShrineModal } from './WishShrineModal';
 import { KingdomModal } from './KingdomModal';
 import { BloomwalkerModal } from './BloomwalkerModal';
@@ -387,11 +387,11 @@ export function WorldMapView({
               sound.startMusicLoop('calm');
               setWorldOpen(true);
             }}
-            title="Enter the explorable 3D Oakhaven meadow"
+            title="Enter the hand-painted valley exploration"
             className="px-2.5 py-1.5 rounded-md rpg-plate-gold text-[#fff4d8] hover:text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition-colors"
           >
             <Trees className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">3D World</span>
+            <span className="hidden sm:inline">Painted World</span>
           </button>
 
           <button
