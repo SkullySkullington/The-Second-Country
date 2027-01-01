@@ -99,6 +99,10 @@ export function createDefaultSave(): SaveData {
       lastHarvestMs: Date.now(),
       happiness: 56,
     },
+    oakhavenProgress: {
+      elderMaraMet: false,
+      oldBellRung: false,
+    },
     bloomwalker: {
       purifiedPatches: [],
       stepsTaken: 0,
@@ -161,6 +165,10 @@ export function loadSave(): SaveData | null {
         decrees: pk?.decrees ?? defaults.kingdom.decrees,
         lastHarvestMs: pk?.lastHarvestMs ?? defaults.kingdom.lastHarvestMs,
         happiness: pk?.happiness ?? defaults.kingdom.happiness,
+      },
+      oakhavenProgress: {
+        ...defaults.oakhavenProgress,
+        ...(parsed.oakhavenProgress ?? {}),
       },
       bloomwalker: {
         purifiedPatches: pb?.purifiedPatches ?? defaults.bloomwalker.purifiedPatches,
