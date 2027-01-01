@@ -38,6 +38,7 @@ import {
   HeartVirtueId,
   KingdomPlotId,
   LifeJobId,
+  OakhavenProgress,
   PartyMemberDef,
   SaveData,
   ScreenMode,
@@ -453,6 +454,16 @@ export default function App() {
         exploredSpots: [...prev.exploredSpots, spot.id],
       };
     });
+  };
+
+  const handleUpdateOakhavenProgress = (patch: Partial<OakhavenProgress>) => {
+    updateSave((prev) => ({
+      ...prev,
+      oakhavenProgress: {
+        ...prev.oakhavenProgress,
+        ...patch,
+      },
+    }));
   };
 
   const handlePerformWish = (count: 1 | 10, bannerId: WishBannerId): WishBatchResult | null => {
@@ -960,6 +971,7 @@ export default function App() {
           onRestAtInn={handleRestAtInn}
           onGreetGuest={handleGreetGuest}
           onClaimExploreSpot={handleClaimExploreSpot}
+          onUpdateOakhavenProgress={handleUpdateOakhavenProgress}
           onPerformWish={handlePerformWish}
           onBuyTickets={handleBuyTickets}
           onEquipAlly={handleEquipAlly}
