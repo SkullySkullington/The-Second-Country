@@ -26,17 +26,14 @@ Vite serves the app at http://localhost:3000.
 
 ## Play online with GitHub Pages
 
-The intended game URL is:
+The live preview is:
 
 **https://skullyskullington.github.io/The-Second-Country/**
 
-One repository setting is required before the first publish:
+GitHub Pages is enabled with **GitHub Actions** as the publishing source. The `Deploy GitHub Pages` workflow builds and publishes the current preview branch (`feat/oakhaven-3d-world-foundation`) and is configured to publish `main` after changes are merged there.
 
-1. Open [Repository Settings → Pages](https://github.com/SkullySkullington/The-Second-Country/settings/pages).
-2. Under **Build and deployment**, set **Source** to **GitHub Actions**.
-3. The **Deploy GitHub Pages** workflow publishes the current preview branch and will also publish main after changes are merged there.
+The workflow runs game logic tests, TypeScript checking, and a repository-path production build before uploading and deploying the site artifact. The preview branch is intentionally kept separate from `main) while the world is being revised and playtested.
 
-The workflow runs the tests and TypeScript check, builds with the repository subpath configured, and deploys the dist artifact. Until the Pages source is enabled, the build succeeds but GitHub rejects the publish step because the Pages site does not exist yet.
 ## Controls in the Oakhaven 3D World
 
 | Input | Action |
@@ -54,25 +51,25 @@ The first journey advances from meeting Elder Mara to ringing the hilltop bell. 
 ## Useful commands
 
 ~~~bash
-npm test        # Game logic and world movement/quest tests
+npm test        # Game logic and world movement/quest/camera tests
 npm run lint    # TypeScript type-check
 npm run build   # Production build
 npm run preview # Preview the production build
 ~~~
 
-GitHub Actions runs tests, type-checking, and the production build on pushes and pull requests.
+GitHub Actions runs tests, type-checking, and the production build on pushes and pull requests. The Pages workflow also deploys the preview branch so changes can be playtested without merging them into `main`.
 
 ## Code map
 
-- src/App.tsx — application screen flow, save state, and gameplay actions.
-- src/components/WorldMapView.tsx — world-map hub and entry points to the game systems.
-- src/components/OakhavenWorld.tsx — the first Three.js Oakhaven scene and its UI.
-- src/components/BattleArena.tsx — combat simulation, rendering, and combat HUD.
-- src/game/ — combat rules, progression, story data, persistence, regions, familiars, kingdom systems, and tests.
-- src/game/world/ — isolated world movement and quest rules with unit tests.
+- `src/App.tsx` — application screen flow, save state, and gameplay actions.
+- `src/components/WorldMapView.tsx` — world-map hub and entry points to the game systems.
+- `src/components/OakhavenWorld.tsx` — the first Three.js Oakhaven scene, its world UI, characters, and camera integration.
+- `src/components/BattleArena.tsx` — combat simulation, rendering, and combat HUD.
+- `src/game/` — combat rules, progression, story data, persistence, regions, familiars, kingdom systems, and tests.
+- `src/game/world/` — isolated world movement, quest rules, camera-follow math, and unit tests.
 
 ## Development direction
 
 Build one cohesive, testable gameplay loop at a time. A new location should have purposeful navigation, collision, meaningful interactions, feedback, and a clear objective. A new system should connect to progression and persistence rather than exist as a standalone menu. Existing saves must remain readable as the save model evolves.
 
-The current 3D scene is a foundation built from procedural Three.js geometry and simple character rigs. It is **not yet final character art, a finished open world, or a browser-playtested release**. The next quality gates are browser playtesting on desktop and touch devices, stronger authored 3D assets and animation, richer NPC/quest behavior, and performance checks on lower-powered hardware.
+The current Oakhaven scene is still a **procedural 3D prototype**, not final Ni no Kuni-quality art. Recent work improves the follow camera, character silhouettes, painted meadow/road materials, grass, and flowers, but the models and environment still need authored character/environment assets, deliberate hand-painted textures, and proper character animation. The next quality gates are hands-on desktop and touch playtesting, replacing the rough procedural rigs with authored assets, expanding movement/animation polish, and measuring performance on lower-powered devices.
