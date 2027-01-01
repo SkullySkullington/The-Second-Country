@@ -167,8 +167,11 @@ export function loadSave(): SaveData | null {
         happiness: pk?.happiness ?? defaults.kingdom.happiness,
       },
       oakhavenProgress: {
-        ...defaults.oakhavenProgress,
-        ...(parsed.oakhavenProgress ?? {}),
+        elderMaraMet: parsed.oakhavenProgress?.elderMaraMet ?? false,
+        oldBellRung: parsed.oakhavenProgress?.oldBellRung ?? false,
+        foundMoonpetals: parsed.oakhavenProgress?.foundMoonpetals ?? false,
+        readSignpost: parsed.oakhavenProgress?.readSignpost ?? false,
+        madeWellWish: parsed.oakhavenProgress?.madeWellWish ?? false,
       },
       bloomwalker: {
         purifiedPatches: pb?.purifiedPatches ?? defaults.bloomwalker.purifiedPatches,

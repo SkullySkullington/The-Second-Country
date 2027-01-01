@@ -68,7 +68,7 @@ import { CornerFiligree, DoubleSignIcon, LocketIcon } from './Icons';
 import { CompanionTab, WizardsCompanion } from './WizardsCompanion';
 import { TownHubModal } from './TownHubModal';
 import { ExploreSceneModal } from './ExploreSceneModal';
-import { PaintedOakhavenWorld } from './PaintedOakhavenWorld';
+import { WorldCanvas } from './WorldCanvas';
 import { WishShrineModal } from './WishShrineModal';
 import { KingdomModal } from './KingdomModal';
 import { BloomwalkerModal } from './BloomwalkerModal';
@@ -1521,9 +1521,11 @@ export function WorldMapView({
       )}
 
       {worldOpen && (
-        <PaintedOakhavenWorld
+        <WorldCanvas
           progress={save.oakhavenProgress}
           onUpdateProgress={onUpdateOakhavenProgress}
+          muted={save.muted}
+          onToggleMute={onToggleMute}
           onClose={() => {
             setWorldOpen(false);
             sound.startMusicLoop('map');

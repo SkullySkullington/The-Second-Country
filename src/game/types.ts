@@ -245,6 +245,9 @@ export interface BloomwalkerState {
 export interface OakhavenProgress {
   elderMaraMet: boolean;
   oldBellRung: boolean;
+  foundMoonpetals?: boolean;
+  readSignpost?: boolean;
+  madeWellWish?: boolean;
 }
 
 export interface SaveData {
