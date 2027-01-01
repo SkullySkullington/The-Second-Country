@@ -18,6 +18,7 @@ import {
   Ticket,
   Castle,
   Sprout,
+  Trees,
   HelpCircle,
   Map as MapIcon,
 } from 'lucide-react';
@@ -66,6 +67,7 @@ import { CornerFiligree, DoubleSignIcon, LocketIcon } from './Icons';
 import { CompanionTab, WizardsCompanion } from './WizardsCompanion';
 import { TownHubModal } from './TownHubModal';
 import { ExploreSceneModal } from './ExploreSceneModal';
+import { OakhavenWorld } from './OakhavenWorld';
 import { WishShrineModal } from './WishShrineModal';
 import { KingdomModal } from './KingdomModal';
 import { BloomwalkerModal } from './BloomwalkerModal';
@@ -173,6 +175,7 @@ export function WorldMapView({
   const [companionTab, setCompanionTab] = useState<CompanionTab | null>(null);
   const [townOpen, setTownOpen] = useState(false);
   const [exploreOpen, setExploreOpen] = useState(false);
+  const [worldOpen, setWorldOpen] = useState(false);
   const [wishOpen, setWishOpen] = useState(false);
   const [kingdomOpen, setKingdomOpen] = useState(false);
   const [bloomwalkerOpen, setBloomwalkerOpen] = useState(false);
@@ -373,6 +376,19 @@ export function WorldMapView({
               <Lock className="w-3 h-3" />
             )}
             <span className="hidden sm:inline">{unlocked.explore ? 'Explore' : 'Explore · Ch.1'}</span>
+          </button>
+
+          <button
+            onClick={() => {
+              sound.playPageTurn();
+              sound.startMusicLoop('calm');
+              setWorldOpen(true);
+            }}
+            title="Enter the explorable 3D Oakhaven meadow"
+            className="px-2.5 py-1.5 rounded-md rpg-plate-gold text-[#fff4d8] hover:text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition-colors"
+          >
+            <Trees className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">3D World</span>
           </button>
 
           <button
@@ -1498,6 +1514,15 @@ export function WorldMapView({
           save={save}
           onClaimSpot={onClaimExploreSpot}
           onClose={() => setExploreOpen(false)}
+        />
+      )}
+
+      {worldOpen && (
+        <OakhavenWorld
+          onClose={() => {
+            setWorldOpen(false);
+            sound.startMusicLoop('map');
+          }}
         />
       )}
 
