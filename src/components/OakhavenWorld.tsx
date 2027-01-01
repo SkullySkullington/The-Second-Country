@@ -1,11 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Footprints, MessageCircle, Sparkles } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Camera, Crosshair, Footprints, MessageCircle, RotateCcw, RotateCw, Sparkles, ZoomIn, ZoomOut } from 'lucide-react';
 import { sound } from '../game/audio';
 import { OakhavenProgress } from '../game/types';
 import { canRingOakhavenBell, getOakhavenObjective } from '../game/world/oakhavenQuest';
-import { getOakhavenCameraTargets } from '../game/world/oakhavenCamera';
+import {
+  DEFAULT_OAKHAVEN_CAMERA_ORBIT,
+  getOakhavenOrbitCameraForward,
+  getOakhavenOrbitCameraTargets,
+  rotateOakhavenCamera,
+  zoomOakhavenCamera,
+} from '../game/world/oakhavenCamera';
 import { stripHorizontalRootMotion } from '../game/world/oakhavenAnimation';
 import {
   isWalkableWorldPosition,
@@ -658,6 +664,7 @@ function getElderMaraDialogue(progress: OakhavenProgress): string {
 export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenWorldProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const keysRef = useRef<Set<string>>(new Set());
+  const cameraOrbitRef = useRef({ ...DEFAULT_OAKHAVEN_CAMERA_ORBIT });
   const onCloseRef = useRef(onClose);
   const onUpdateProgressRef = useRef(onUpdateProgress);
   const progressRef = useRef(progress);
@@ -672,6 +679,7 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
   const [webglError, setWebglError] = useState(false);
   const [playerAssetError, setPlayerAssetError] = useState(false);
   const [companionAssetError, setCompanionAssetError] = useState(false);
+  const [environmentAssetError, setEnvironmentAssetError] = useState(false);
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -715,9 +723,10 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
     scene.background = new THREE.Color('#a9c9d0');
     scene.fog = new THREE.Fog('#b9d2cb', 58, 128);
     const camera = new THREE.PerspectiveCamera(43, host.clientWidth / host.clientHeight, 0.1, 180);
-    const initialCameraPose = getOakhavenCameraTargets(
+    cameraOrbitRef.current = { ...DEFAULT_OAKHAVEN_CAMERA_ORBIT };
+    const initialCameraPose = getOakhavenOrbitCameraTargets(
       { x: 0, y: terrainHeight(0, 15), z: 15 },
-      { x: 0, z: -1 }
+      cameraOrbitRef.current
     );
     camera.position.set(
       initialCameraPose.position.x,
@@ -811,12 +820,66 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
       [-20, 1, 1.1], [24, -20, 0.95], [-34, -15, 1.0], [34, -35, 1.1],
       [-8, 27, 1.4], [10, 28, 1.25], [31, 26, 1.25], [-30, 28, 1.3],
     ];
-    treeAnchors.forEach((anchor, index) => {
-      addTree(scene, anchor[0], anchor[1], anchor[2], index * 0.71, colliders, windParts);
+    treeAnchors.forEach((anchor) => {
+      colliders.push({ x: anchor[0], z: anchor[1], radius: 1.05 * anchor[2] });
     });
 
-    addCottage(scene, -16, -22, '#d6bd91', '#8c6246', colliders);
-    addCottage(scene, 19, -29, '#c7b48d', '#6f7651', colliders);
+    const cottageAnchors: Array<[number, number, number]> = [
+      [-16, -22, Math.PI * 0.5],
+      [19, -29, -Math.PI * 0.5],
+    ];
+    cottageAnchors.forEach(([x, z]) => colliders.push({ x, z, radius: 3.4 }));
+
+    const setAuthoredModelShadows = (root: THREE.Object3D) => {
+      root.traverse((object) => {
+        const mesh = object as THREE.Mesh;
+        if (mesh.isMesh) {
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+        }
+      });
+    };
+
+    const environmentLoader = new GLTFLoader();
+    environmentLoader.load(
+      import.meta.env.BASE_URL + 'assets/environment/orchard-tree.glb',
+      (gltf) => {
+        if (disposed) return;
+        treeAnchors.forEach(([x, z, scale], index) => {
+          const tree = gltf.scene.clone(true);
+          tree.position.set(x, terrainHeight(x, z), z);
+          tree.scale.setScalar(scale);
+          tree.rotation.y = index * 0.71;
+          setAuthoredModelShadows(tree);
+          windParts.push(tree);
+          scene.add(tree);
+        });
+      },
+      undefined,
+      (error) => {
+        console.error('Unable to load free CC0 orchard tree model.', error);
+        if (!disposed) setEnvironmentAssetError(true);
+      }
+    );
+    environmentLoader.load(
+      import.meta.env.BASE_URL + 'assets/environment/red-roof-cottage.glb',
+      (gltf) => {
+        if (disposed) return;
+        cottageAnchors.forEach(([x, z, rotation]) => {
+          const cottage = gltf.scene.clone(true);
+          cottage.position.set(x, terrainHeight(x, z), z);
+          cottage.scale.setScalar(1.12);
+          cottage.rotation.y = rotation;
+          setAuthoredModelShadows(cottage);
+          scene.add(cottage);
+        });
+      },
+      undefined,
+      (error) => {
+        console.error('Unable to load free CC0 cottage model.', error);
+        if (!disposed) setEnvironmentAssetError(true);
+      }
+    );
     const oldBell = addBellTower(scene, 8.5, -39, colliders);
     addLantern(scene, -2.3, 5.5);
     addLantern(scene, -0.8, -9.5);
@@ -1098,9 +1161,13 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
     let talkUiTimer = 0;
     let frame = 0;
 
-    const handlePointerDown = (event: PointerEvent) => {
-      if (dialogueRef.current || event.button !== 0 || event.isPrimary === false) return;
-      event.preventDefault();
+    const activeTouches = new Map<number, { x: number; y: number }>();
+    let orbitPointerId: number | null = null;
+    let previousOrbitPointer = { x: 0, y: 0 };
+    let previousTouchDistance = 0;
+    let previousTouchCenter = { x: 0, y: 0 };
+
+    const setMoveTargetFromPointer = (event: PointerEvent) => {
       const rect = renderer.domElement.getBoundingClientRect();
       pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
@@ -1114,6 +1181,100 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
       targetMarker.position.set(targetPoint.x, terrainHeight(targetPoint.x, targetPoint.z) + 0.08, targetPoint.z);
       targetMarker.visible = true;
     };
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (dialogueRef.current) return;
+
+      if (event.pointerType === 'touch') {
+        activeTouches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        renderer.domElement.setPointerCapture(event.pointerId);
+        if (activeTouches.size === 1) {
+          setMoveTargetFromPointer(event);
+        } else {
+          hasTarget = false;
+          targetMarker.visible = false;
+          const touches = [...activeTouches.values()];
+          const [first, second] = touches;
+          previousTouchDistance = Math.hypot(first.x - second.x, first.y - second.y);
+          previousTouchCenter = { x: (first.x + second.x) * 0.5, y: (first.y + second.y) * 0.5 };
+        }
+        event.preventDefault();
+        return;
+      }
+
+      if (event.button === 2 || event.button === 1) {
+        orbitPointerId = event.pointerId;
+        previousOrbitPointer = { x: event.clientX, y: event.clientY };
+        renderer.domElement.setPointerCapture(event.pointerId);
+        event.preventDefault();
+        return;
+      }
+      if (event.button !== 0) return;
+      event.preventDefault();
+      setMoveTargetFromPointer(event);
+    };
+
+    const handlePointerMove = (event: PointerEvent) => {
+      if (orbitPointerId === event.pointerId) {
+        const deltaX = event.clientX - previousOrbitPointer.x;
+        const deltaY = event.clientY - previousOrbitPointer.y;
+        previousOrbitPointer = { x: event.clientX, y: event.clientY };
+        cameraOrbitRef.current = rotateOakhavenCamera(
+          cameraOrbitRef.current,
+          -deltaX * 0.006,
+          -deltaY * 0.004
+        );
+        return;
+      }
+
+      if (event.pointerType !== 'touch' || !activeTouches.has(event.pointerId)) return;
+      activeTouches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (activeTouches.size < 2) return;
+
+      const touches = [...activeTouches.values()];
+      const [first, second] = touches;
+      const distance = Math.hypot(first.x - second.x, first.y - second.y);
+      const center = { x: (first.x + second.x) * 0.5, y: (first.y + second.y) * 0.5 };
+      if (previousTouchDistance > 0) {
+        cameraOrbitRef.current = zoomOakhavenCamera(
+          cameraOrbitRef.current,
+          (previousTouchDistance - distance) * 0.035
+        );
+        cameraOrbitRef.current = rotateOakhavenCamera(
+          cameraOrbitRef.current,
+          -(center.x - previousTouchCenter.x) * 0.005,
+          -(center.y - previousTouchCenter.y) * 0.0035
+        );
+      }
+      previousTouchDistance = distance;
+      previousTouchCenter = center;
+      event.preventDefault();
+    };
+
+    const handlePointerUp = (event: PointerEvent) => {
+      if (orbitPointerId === event.pointerId) orbitPointerId = null;
+      if (activeTouches.delete(event.pointerId)) {
+        if (activeTouches.size < 2) {
+          previousTouchDistance = 0;
+        } else {
+          const touches = [...activeTouches.values()];
+          const [first, second] = touches;
+          previousTouchDistance = Math.hypot(first.x - second.x, first.y - second.y);
+          previousTouchCenter = { x: (first.x + second.x) * 0.5, y: (first.y + second.y) * 0.5 };
+        }
+      }
+    };
+
+    const handleWheel = (event: WheelEvent) => {
+      if (dialogueRef.current) return;
+      event.preventDefault();
+      cameraOrbitRef.current = zoomOakhavenCamera(
+        cameraOrbitRef.current,
+        event.deltaY * 0.018
+      );
+    };
+
+    const handleContextMenu = (event: MouseEvent) => event.preventDefault();
 
     const handleKeyDown = (event: KeyboardEvent) => {
       const key = event.key.toLowerCase();
@@ -1154,8 +1315,18 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
     };
 
     const handleKeyUp = (event: KeyboardEvent) => keys.delete(event.key.toLowerCase());
-    const handleBlur = () => keys.clear();
+    const handleBlur = () => {
+      keys.clear();
+      activeTouches.clear();
+      orbitPointerId = null;
+      previousTouchDistance = 0;
+    };
     renderer.domElement.addEventListener('pointerdown', handlePointerDown);
+    renderer.domElement.addEventListener('pointermove', handlePointerMove);
+    renderer.domElement.addEventListener('pointerup', handlePointerUp);
+    renderer.domElement.addEventListener('pointercancel', handlePointerUp);
+    renderer.domElement.addEventListener('wheel', handleWheel, { passive: false });
+    renderer.domElement.addEventListener('contextmenu', handleContextMenu);
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
     window.addEventListener('blur', handleBlur);
@@ -1175,20 +1346,6 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
       initialCameraPose.lookAt.z
     );
     const cameraLookTargetDesired = new THREE.Vector3();
-    // Keep the world/camera compass stable: the camera follows Linden's
-    // position, but its ground-plane heading does not rotate under the controls.
-    // This makes W/A/S/D map consistently to the same on-screen axes.
-    const initialGroundHeading = {
-      x: initialCameraPose.lookAt.x - initialCameraPose.position.x,
-      z: initialCameraPose.lookAt.z - initialCameraPose.position.z,
-    };
-    const cameraHeadingLength = Math.hypot(initialGroundHeading.x, initialGroundHeading.z) || 1;
-    const cameraDirection = new THREE.Vector3(
-      initialGroundHeading.x / cameraHeadingLength,
-      0,
-      initialGroundHeading.z / cameraHeadingLength
-    );
-    const inputHeadingForward = new THREE.Vector2(cameraDirection.x, cameraDirection.z);
     const movement = new THREE.Vector3();
     const clock = new THREE.Clock();
 
@@ -1200,14 +1357,10 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
       const sideInput = Number(keys.has('d') || keys.has('arrowright')) - Number(keys.has('a') || keys.has('arrowleft'));
       const hasDirectionalInput = forwardInput !== 0 || sideInput !== 0;
 
-      // Recalculate the full input vector every frame against the same stable
-      // ground-plane axes. Changing W to A, D, or a diagonal never reuses an
-      // old key-burst heading and never follows the camera's changing yaw.
+      // WASD and arrow input stay aligned with the user's current orbit view.
+      const cameraForward = getOakhavenOrbitCameraForward(cameraOrbitRef.current.azimuth);
       const direction = hasDirectionalInput
-        ? getCameraRelativeWorldDirection(forwardInput, sideInput, {
-            x: inputHeadingForward.x,
-            z: inputHeadingForward.y,
-          })
+        ? getCameraRelativeWorldDirection(forwardInput, sideInput, cameraForward)
         : { x: 0, z: 0 };
       movement.set(direction.x, 0, direction.z);
       if (hasDirectionalInput) {
@@ -1376,9 +1529,9 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
         if (cloud.position.x > 45) cloud.position.x = -45;
       });
 
-      const cameraPose = getOakhavenCameraTargets(
+      const cameraPose = getOakhavenOrbitCameraTargets(
         player.root.position,
-        { x: cameraDirection.x, z: cameraDirection.z }
+        cameraOrbitRef.current
       );
       cameraPositionTarget.set(
         cameraPose.position.x,
@@ -1403,6 +1556,11 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
       window.cancelAnimationFrame(frame);
       resizeObserver.disconnect();
       renderer.domElement.removeEventListener('pointerdown', handlePointerDown);
+      renderer.domElement.removeEventListener('pointermove', handlePointerMove);
+      renderer.domElement.removeEventListener('pointerup', handlePointerUp);
+      renderer.domElement.removeEventListener('pointercancel', handlePointerUp);
+      renderer.domElement.removeEventListener('wheel', handleWheel);
+      renderer.domElement.removeEventListener('contextmenu', handleContextMenu);
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('blur', handleBlur);
@@ -1462,6 +1620,16 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
           </div>
         )}
 
+        {environmentAssetError && (
+          <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#26352d]/95 p-6 text-center text-[#f8edcf]">
+            <div className="max-w-md rounded-2xl border border-[#dfc58d]/50 bg-[#17231e]/90 p-7">
+              <h2 className="font-display text-2xl font-bold">World models could not load</h2>
+              <p className="mt-2 text-sm text-[#d9d0b9]">The free CC0 environment files are required for this scene. Refresh after the asset sync completes; no primitive substitutes will be shown.</p>
+              <button onClick={onClose} className="mt-5 rounded-lg bg-[#d7b66f] px-5 py-2 text-sm font-bold text-[#30271c]">Return to the map</button>
+            </div>
+          </div>
+        )}
+
         {playerAssetError && (
           <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#26352d]/95 p-6 text-center text-[#f8edcf]">
             <div className="max-w-md rounded-2xl border border-[#dfc58d]/50 bg-[#17231e]/90 p-7">
@@ -1498,6 +1666,42 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
           </button>
         </div>
 
+        <div className="pointer-events-auto absolute right-4 top-[5.25rem] z-20 flex items-center gap-1.5 rounded-xl border border-[#e7d5a4]/55 bg-[#26372b]/85 p-1.5 text-[#fff4d9] shadow-lg backdrop-blur-sm" aria-label="Camera controls">
+          <span className="hidden px-1 text-[10px] font-bold uppercase tracking-[0.16em] text-[#e9cf8c] sm:inline">Camera</span>
+          <button
+            aria-label="Rotate camera left"
+            title="Rotate camera left"
+            className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-white/10 active:bg-white/20"
+            onClick={() => { cameraOrbitRef.current = rotateOakhavenCamera(cameraOrbitRef.current, -Math.PI / 8); }}
+          ><RotateCcw className="h-4 w-4" /></button>
+          <button
+            aria-label="Rotate camera right"
+            title="Rotate camera right"
+            className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-white/10 active:bg-white/20"
+            onClick={() => { cameraOrbitRef.current = rotateOakhavenCamera(cameraOrbitRef.current, Math.PI / 8); }}
+          ><RotateCw className="h-4 w-4" /></button>
+          <span className="mx-0.5 h-5 w-px bg-[#e7d5a4]/35" />
+          <button
+            aria-label="Zoom out"
+            title="Zoom out"
+            className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-white/10 active:bg-white/20"
+            onClick={() => { cameraOrbitRef.current = zoomOakhavenCamera(cameraOrbitRef.current, 1.25); }}
+          ><ZoomOut className="h-4 w-4" /></button>
+          <button
+            aria-label="Zoom in"
+            title="Zoom in"
+            className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-white/10 active:bg-white/20"
+            onClick={() => { cameraOrbitRef.current = zoomOakhavenCamera(cameraOrbitRef.current, -1.25); }}
+          ><ZoomIn className="h-4 w-4" /></button>
+          <span className="mx-0.5 h-5 w-px bg-[#e7d5a4]/35" />
+          <button
+            aria-label="Reset camera"
+            title="Reset camera"
+            className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-white/10 active:bg-white/20"
+            onClick={() => { cameraOrbitRef.current = { ...DEFAULT_OAKHAVEN_CAMERA_ORBIT }; }}
+          ><Crosshair className="h-4 w-4" /></button>
+        </div>
+
         <div className="pointer-events-none absolute left-4 top-24 z-10 rounded-xl border border-[#e7d5a4]/50 bg-[#26372b]/72 px-3.5 py-3 text-[#fff4d9] shadow-lg backdrop-blur-sm md:left-6">
           <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#e9cf8c]">A quiet morning</div>
           <div className="mt-1 font-display text-lg font-semibold">{objective.title}</div>
@@ -1509,6 +1713,7 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
           <span className="rounded-lg border border-[#e7d5a4]/40 bg-[#24362b]/75 px-2.5 py-1.5 backdrop-blur-sm">WASD / Arrows · Walk</span>
           <span className="rounded-lg border border-[#e7d5a4]/40 bg-[#24362b]/75 px-2.5 py-1.5 backdrop-blur-sm">Shift · Run</span>
           <span className="rounded-lg border border-[#e7d5a4]/40 bg-[#24362b]/75 px-2.5 py-1.5 backdrop-blur-sm">Tap ground · Move</span>
+          <span className="rounded-lg border border-[#e7d5a4]/40 bg-[#24362b]/75 px-2.5 py-1.5 backdrop-blur-sm">Right-drag / pinch · Camera</span>
         </div>
 
         <div className="absolute bottom-5 right-4 z-20 grid grid-cols-3 gap-1.5 sm:hidden" aria-label="Touch movement controls">

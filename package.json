@@ -10,9 +10,10 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "test": "tsx --test src/game/*.test.ts src/game/world/*.test.ts",
-    "predev": "node scripts/fetch-cc0-character.mjs",
-    "prebuild": "node scripts/fetch-cc0-character.mjs",
-    "assets:fetch": "node scripts/fetch-cc0-character.mjs"
+    "predev": "node scripts/fetch-cc0-character.mjs && node scripts/fetch-cc0-world-assets.mjs",
+    "prebuild": "node scripts/fetch-cc0-character.mjs && node scripts/fetch-cc0-world-assets.mjs",
+    "assets:fetch": "node scripts/fetch-cc0-character.mjs && node scripts/fetch-cc0-world-assets.mjs",
+    "assets:world": "node scripts/fetch-cc0-world-assets.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

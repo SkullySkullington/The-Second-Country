@@ -7,3 +7,5 @@ coverage/
 .env*
 !.env.example
 public/assets/characters/linden.glb
+public/assets/characters/bramble.glb
+public/assets/environment/*.glb
