@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Footprints, MessageCircle, Sparkles } from 'lucide-react';
 import { sound } from '../game/audio';
+import { OakhavenProgress } from '../game/types';
+import { canRingOakhavenBell, getOakhavenObjective } from '../game/world/oakhavenQuest';
 import {
   isWalkableWorldPosition,
   isWithinWorldInteractionRange,
@@ -9,6 +11,8 @@ import {
 } from '../game/world/oakhavenMovement';
 
 interface OakhavenWorldProps {
+  progress: OakhavenProgress;
+  onUpdateProgress: (patch: Partial<OakhavenProgress>) => void;
   onClose: () => void;
 }
 
@@ -190,7 +194,7 @@ function addCottage(
   colliders.push({ x, z, radius: 3.4 });
 }
 
-function addBellTower(scene: THREE.Scene, x: number, z: number, colliders: Collider[]): void {
+function addBellTower(scene: THREE.Scene, x: number, z: number, colliders: Collider[]): THREE.Mesh {
   const tower = new THREE.Group();
   tower.position.set(x, terrainHeight(x, z), z);
   const base = new THREE.Mesh(
@@ -239,6 +243,7 @@ function addBellTower(scene: THREE.Scene, x: number, z: number, colliders: Colli
   tower.add(clapper);
   scene.add(tower);
   colliders.push({ x, z, radius: 2.8 });
+  return bell;
 }
 
 function addLantern(scene: THREE.Scene, x: number, z: number): void {
@@ -460,19 +465,32 @@ function createBramble(): BrambleRig {
   return { root, body, tail };
 }
 
-export function OakhavenWorld({ onClose }: OakhavenWorldProps) {
+export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenWorldProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const keysRef = useRef<Set<string>>(new Set());
   const onCloseRef = useRef(onClose);
+  const onUpdateProgressRef = useRef(onUpdateProgress);
+  const progressRef = useRef(progress);
   const nearbyRef = useRef(false);
+  const bellNearbyRef = useRef(false);
   const dialogueRef = useRef(false);
+  const ringBellTimerRef = useRef(0);
   const [canTalk, setCanTalk] = useState(false);
+  const [canRingBell, setCanRingBell] = useState(false);
   const [dialogueOpen, setDialogueOpen] = useState(false);
   const [webglError, setWebglError] = useState(false);
 
   useEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
+
+  useEffect(() => {
+    onUpdateProgressRef.current = onUpdateProgress;
+  }, [onUpdateProgress]);
+
+  useEffect(() => {
+    progressRef.current = progress;
+  }, [progress]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -586,7 +604,7 @@ export function OakhavenWorld({ onClose }: OakhavenWorldProps) {
 
     addCottage(scene, -16, -22, '#d6bd91', '#8c6246', colliders);
     addCottage(scene, 19, -29, '#c7b48d', '#6f7651', colliders);
-    addBellTower(scene, 8.5, -39, colliders);
+    const oldBell = addBellTower(scene, 8.5, -39, colliders);
     addLantern(scene, -2.3, 5.5);
     addLantern(scene, -0.8, -9.5);
     addLantern(scene, 5.5, -23.5);
@@ -711,14 +729,28 @@ export function OakhavenWorld({ onClose }: OakhavenWorldProps) {
         event.preventDefault();
       }
       if (key === 'escape') {
-        onCloseRef.current();
+        if (dialogueRef.current) {
+          dialogueRef.current = false;
+          setDialogueOpen(false);
+        } else {
+          onCloseRef.current();
+        }
         return;
       }
       if (key === 'e' && !event.repeat) {
         if (dialogueRef.current) {
           dialogueRef.current = false;
           setDialogueOpen(false);
+        } else if (bellNearbyRef.current && canRingOakhavenBell(progressRef.current)) {
+          progressRef.current = { ...progressRef.current, oldBellRung: true };
+          onUpdateProgressRef.current({ oldBellRung: true });
+          ringBellTimerRef.current = 2.6;
+          sound.playVictory();
         } else if (nearbyRef.current) {
+          if (!progressRef.current.elderMaraMet) {
+            progressRef.current = { ...progressRef.current, elderMaraMet: true };
+            onUpdateProgressRef.current({ elderMaraMet: true });
+          }
           dialogueRef.current = true;
           setDialogueOpen(true);
           sound.playPageTurn();
@@ -816,6 +848,13 @@ export function OakhavenWorld({ onClose }: OakhavenWorldProps) {
         npc.root.position.z,
         3.25
       );
+      const isNearBell = canRingOakhavenBell(progressRef.current) && isWithinWorldInteractionRange(
+        player.root.position.x,
+        player.root.position.z,
+        8.5,
+        -39,
+        4.4
+      );
       talkUiTimer += delta;
       if (talkUiTimer > 0.12) {
         talkUiTimer = 0;
@@ -823,6 +862,18 @@ export function OakhavenWorld({ onClose }: OakhavenWorldProps) {
           nearbyRef.current = isNearby;
           setCanTalk(isNearby);
         }
+        if (bellNearbyRef.current !== isNearBell) {
+          bellNearbyRef.current = isNearBell;
+          setCanRingBell(isNearBell);
+        }
+      }
+
+      if (ringBellTimerRef.current > 0) {
+        const elapsed = 2.6 - ringBellTimerRef.current;
+        ringBellTimerRef.current = Math.max(0, ringBellTimerRef.current - delta);
+        oldBell.rotation.z = Math.sin(elapsed * 17) * 0.14 * (ringBellTimerRef.current / 2.6);
+      } else {
+        oldBell.rotation.z = THREE.MathUtils.damp(oldBell.rotation.z, 0, 8, delta);
       }
 
       windParts.forEach((part, index) => {
@@ -874,6 +925,32 @@ export function OakhavenWorld({ onClose }: OakhavenWorldProps) {
     dialogueRef.current = dialogueOpen;
   }, [dialogueOpen]);
 
+  const objective = getOakhavenObjective(progress);
+
+  const handleSpeakWithElder = () => {
+    if (!progressRef.current.elderMaraMet) {
+      progressRef.current = { ...progressRef.current, elderMaraMet: true };
+      onUpdateProgressRef.current({ elderMaraMet: true });
+    }
+    dialogueRef.current = true;
+    setDialogueOpen(true);
+    sound.playPageTurn();
+  };
+
+  const handleRingOldBell = () => {
+    if (!canRingOakhavenBell(progressRef.current)) return;
+    progressRef.current = { ...progressRef.current, oldBellRung: true };
+    onUpdateProgressRef.current({ oldBellRung: true });
+    ringBellTimerRef.current = 2.6;
+    sound.playVictory();
+  };
+
+  const dialogueText = !progress.elderMaraMet
+    ? '“The old bell has forgotten its morning song. Follow the lane to the hilltop, Linden. Perhaps you can remind it how to sing.”'
+    : !progress.oldBellRung
+    ? '“The path is quiet, but it is not empty. Go on, Linden. The bell is waiting for a kind hand.”'
+    : '“Listen. The whole valley is answering. You have given Oakhaven its morning back.”';
+
   return (
     <div className="fixed inset-0 z-[80] bg-[#b7c9b4] text-[#30271c]" role="dialog" aria-modal="true" aria-label="Explore the Oakhaven 3D world">
       <div ref={hostRef} className="absolute inset-0 overflow-hidden">
@@ -905,8 +982,9 @@ export function OakhavenWorld({ onClose }: OakhavenWorldProps) {
 
         <div className="pointer-events-none absolute left-4 top-24 z-10 rounded-xl border border-[#e7d5a4]/50 bg-[#26372b]/72 px-3.5 py-3 text-[#fff4d9] shadow-lg backdrop-blur-sm md:left-6">
           <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#e9cf8c]">A quiet morning</div>
-          <div className="mt-1 font-display text-lg font-semibold">Find Elder Mara</div>
-          <p className="mt-0.5 max-w-[190px] text-[11px] leading-relaxed text-[#e5dcc3]">Follow the winding lane toward the old bell tower.</p>
+          <div className="mt-1 font-display text-lg font-semibold">{objective.title}</div>
+          <p className="mt-0.5 max-w-[210px] text-[11px] leading-relaxed text-[#e5dcc3]">{objective.detail}</p>
+          {objective.complete && <div className="mt-2 text-[10px] font-bold uppercase tracking-[0.16em] text-[#e9cf8c]">Journey complete</div>}
         </div>
 
         <div className="pointer-events-none absolute bottom-4 left-4 z-10 flex flex-wrap items-center gap-2 text-[11px] text-[#fff5dc] md:bottom-6 md:left-6">
@@ -964,14 +1042,19 @@ export function OakhavenWorld({ onClose }: OakhavenWorldProps) {
 
         {canTalk && !dialogueOpen && (
           <button
-            onClick={() => {
-              dialogueRef.current = true;
-              setDialogueOpen(true);
-              sound.playPageTurn();
-            }}
+            onClick={handleSpeakWithElder}
             className="absolute bottom-20 left-1/2 z-20 -translate-x-1/2 rounded-full border border-[#f4dfaa]/65 bg-[#28392b]/95 px-4 py-2.5 text-sm font-semibold text-[#fff3d3] shadow-xl transition hover:bg-[#40583d] active:scale-95"
           >
             <span className="inline-flex items-center gap-2"><MessageCircle className="h-4 w-4 text-[#f2d17f]" /> Speak with Elder Mara <span className="hidden sm:inline text-[10px] opacity-70">· E</span></span>
+          </button>
+        )}
+
+        {canRingBell && (
+          <button
+            onClick={handleRingOldBell}
+            className="absolute bottom-20 left-1/2 z-20 -translate-x-1/2 rounded-full border border-[#f4dfaa]/65 bg-[#28392b]/95 px-4 py-2.5 text-sm font-semibold text-[#fff3d3] shadow-xl transition hover:bg-[#40583d] active:scale-95"
+          >
+            <span className="inline-flex items-center gap-2"><Sparkles className="h-4 w-4 text-[#f2d17f]" /> Ring the old bell <span className="hidden sm:inline text-[10px] opacity-70">· E</span></span>
           </button>
         )}
 
@@ -980,7 +1063,7 @@ export function OakhavenWorld({ onClose }: OakhavenWorldProps) {
             <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-[#8b6b37]">
               <Sparkles className="h-3.5 w-3.5" /> Oakhaven Square · Elder Mara
             </div>
-            <p className="mt-2 font-display text-lg leading-relaxed text-[#34291d] md:text-xl">“There is no need to hurry, Linden. The valley has a way of telling its stories to those who walk its paths.”</p>
+            <p className="mt-2 font-display text-lg leading-relaxed text-[#34291d] md:text-xl">{dialogueText}</p>
             <div className="mt-4 flex justify-end">
               <button onClick={() => { dialogueRef.current = false; setDialogueOpen(false); sound.playClick(); }} className="rounded-lg bg-[#456447] px-5 py-2 text-sm font-bold text-[#fff5dc] transition hover:bg-[#547a55]">Close conversation</button>
             </div>
