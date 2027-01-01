@@ -1155,7 +1155,7 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
 
         gltf.scene.traverse((object) => {
           const mesh = object as THREE.Mesh;
-          if (mesh.isMesh || mesh.isSkinnedMesh) {
+          if (mesh.isMesh) {
             mesh.castShadow = true;
             mesh.receiveShadow = true;
           }
@@ -1208,7 +1208,6 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
     const pointer = new THREE.Vector2();
     const targetPoint = new THREE.Vector3();
     let hasTarget = false;
-    let walkTime = 0;
     let worldTime = 0;
     let talkUiTimer = 0;
     let frame = 0;
@@ -1333,9 +1332,7 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
         // The imported Linden GLB faces +Z, unlike the old procedural rig.
         player.root.rotation.y = Math.atan2(desired.x, desired.z);
         desiredCameraDirection.set(desired.x, 0, desired.z).normalize();
-        walkTime += delta * (sprinting ? 13 : 9);
       } else {
-        walkTime += delta * 2;
       }
 
       const desiredAnimation = walking && !dialogueRef.current
