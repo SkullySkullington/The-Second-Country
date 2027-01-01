@@ -100,6 +100,8 @@ export function PaintedOakhavenWorld({
       if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd'].includes(key.toLowerCase())) {
         event.preventDefault();
         setMoveKey(event.key, true);
+      } else if (event.key === 'Shift') {
+        setMoveKey('Shift', true);
       } else if (key.toLowerCase() === 'e' || key === 'Enter') {
         event.preventDefault();
         interact();
@@ -153,7 +155,7 @@ export function PaintedOakhavenWorld({
         const magnitude = Math.hypot(dx, dy);
         let isMoving = false;
         if (magnitude > 0.5) {
-          const step = Math.min(MOVE_SPEED * dt, magnitude);
+          const step = Math.min(MOVE_SPEED * (keys.has('Shift') ? 1.6 : 1) * dt, magnitude);
           const pixelX = current.x * rect.width / 100 + dx / magnitude * step;
           const pixelY = current.y * rect.height / 100 + dy / magnitude * step;
           next = {
@@ -406,8 +408,20 @@ export function PaintedOakhavenWorld({
           <button type="button" onPointerDown={(e) => { e.preventDefault(); setMoveKey('ArrowDown', true); }} onPointerUp={() => setMoveKey('ArrowDown', false)} onPointerLeave={() => setMoveKey('ArrowDown', false)} onPointerCancel={() => setMoveKey('ArrowDown', false)} className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/10 text-white hover:bg-white/25 sm:h-10 sm:w-10" aria-label="Move down"><ArrowDown className="h-4 w-4" /></button>
           <button type="button" onPointerDown={(e) => { e.preventDefault(); setMoveKey('ArrowRight', true); }} onPointerUp={() => setMoveKey('ArrowRight', false)} onPointerLeave={() => setMoveKey('ArrowRight', false)} onPointerCancel={() => setMoveKey('ArrowRight', false)} className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/10 text-white hover:bg-white/25 sm:h-10 sm:w-10" aria-label="Move right"><ArrowRight className="h-4 w-4" /></button>
         </div>
+        <button
+          type="button"
+          onPointerDown={(event) => { event.preventDefault(); setMoveKey('Shift', true); }}
+          onPointerUp={() => setMoveKey('Shift', false)}
+          onPointerLeave={() => setMoveKey('Shift', false)}
+          onPointerCancel={() => setMoveKey('Shift', false)}
+          className="flex h-10 items-center justify-center rounded-xl border border-white/35 bg-[#20372e]/65 px-3 text-[11px] font-semibold text-white shadow-lg backdrop-blur-sm active:bg-[#4d684e] sm:h-11"
+          aria-label="Hold to run"
+        >
+          Hold to Run
+        </button>
         <div className="hidden rounded-xl border border-white/25 bg-[#20372e]/55 px-3 py-2 text-[11px] leading-relaxed text-white/85 shadow backdrop-blur-sm md:block">
           <div>WASD / Arrows · Move</div>
+          <div>Shift / Hold Run · Sprint</div>
           <div>Click / tap · Walk to point</div>
           <div>E · Interact</div>
         </div>

@@ -22,7 +22,7 @@ npm install
 npm run dev
 ~~~
 
-Vite serves the app at http://localhost:3000. Before dev/build, a script fetches the free CC0 Linden and Bramble GLBs and verifies both pinned SHA-256 digests. No accounts, paid APIs, or asset credits are required. Run `npm run assets:fetch` to refresh/check the character file explicitly.
+Vite serves the app at http://localhost:3000. The active exploration scene uses repository-local illustrated assets and does not download 3D models during development or builds. The legacy GLB fetch scripts remain available only as explicit maintenance commands; no accounts, paid APIs or asset credits are required.
 
 ## Play online with GitHub Pages
 
@@ -73,7 +73,7 @@ GitHub Actions runs tests, type-checking, and the production build on pushes and
 
 Build one cohesive, testable gameplay loop at a time. A new location should have purposeful navigation, collision, meaningful interactions, feedback, and a clear objective. A new system should connect to progression and persistence rather than exist as a standalone menu. Existing saves must remain readable as the save model evolves.
 
-The Oakhaven player and Bramble companion now use real skinned CC0 models with seven and eleven animation clips respectively; both are fetched by a SHA-pinned script and included in production builds. Bramble now uses an animated moss-and-clover creature model; Elder Mara remains procedural and is the next model-replacement target. The environment also still needs authored models and stronger hand-painted textures. The next quality gates are hands-on desktop and touch playtesting, replacing the remaining procedural actors, refining animation blending, and measuring performance on lower-powered devices.
+The old GLB/Three.js meadow implementation remains in the repository as a historical prototype, but it is no longer the active world renderer. The playable preview now opens the illustrated 2.5D valley with 2D character art. The next quality gates are hands-on desktop and touch playtesting, then extending the painted scene with more coherent character animation and walkable locations.
 
 
 ## Project design reference
