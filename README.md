@@ -74,3 +74,8 @@ GitHub Actions runs tests, type-checking, and the production build on pushes and
 Build one cohesive, testable gameplay loop at a time. A new location should have purposeful navigation, collision, meaningful interactions, feedback, and a clear objective. A new system should connect to progression and persistence rather than exist as a standalone menu. Existing saves must remain readable as the save model evolves.
 
 The Oakhaven player and Bramble companion now use real skinned CC0 models with seven and eleven animation clips respectively; both are fetched by a SHA-pinned script and included in production builds. Bramble now uses an animated moss-and-clover creature model; Elder Mara remains procedural and is the next model-replacement target. The environment also still needs authored models and stronger hand-painted textures. The next quality gates are hands-on desktop and touch playtesting, replacing the remaining procedural actors, refining animation blending, and measuring performance on lower-powered devices.
+
+
+## Project design reference
+
+The current Google AI Studio-generated story and world are not treated as approved canon. See [Current Gameplay & Story Audit](docs/CURRENT_GAMEPLAY_AND_STORY_AUDIT.md) for a play-by-play inventory that distinguishes implemented systems, borrowed Ni no Kuni references, and undecided/generated content.

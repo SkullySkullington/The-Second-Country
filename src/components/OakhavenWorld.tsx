@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Camera, Crosshair, Footprints, MessageCircle, RotateCcw, RotateCw, Sparkles, ZoomIn, ZoomOut } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Crosshair, Footprints, MessageCircle, RotateCcw, RotateCw, Sparkles, ZoomIn, ZoomOut } from 'lucide-react';
 import { sound } from '../game/audio';
 import { OakhavenProgress } from '../game/types';
 import { canRingOakhavenBell, getOakhavenObjective } from '../game/world/oakhavenQuest';
@@ -170,114 +170,6 @@ function addRibbon(
   mesh.receiveShadow = true;
   scene.add(mesh);
   return mesh;
-}
-
-function addTree(
-  scene: THREE.Scene,
-  x: number,
-  z: number,
-  scale: number,
-  phase: number,
-  colliders: Collider[],
-  windParts: THREE.Group[]
-): void {
-  const tree = new THREE.Group();
-  tree.position.set(x, terrainHeight(x, z), z);
-  tree.scale.setScalar(scale);
-  const trunk = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.19, 0.3, 2.4, 7),
-    material('#765038')
-  );
-  trunk.position.y = 1.05;
-  trunk.castShadow = true;
-  tree.add(trunk);
-
-  const crown = new THREE.Group();
-  crown.position.y = 2.35;
-  const greens = ['#527d4b', '#668c55', '#77985e', '#456f47'];
-  const clusters = [
-    { x: 0, y: 0.55, z: 0, s: 1.18 },
-    { x: -0.65, y: 0.2, z: 0.08, s: 0.78 },
-    { x: 0.62, y: 0.28, z: -0.08, s: 0.8 },
-    { x: 0.05, y: 0.2, z: 0.58, s: 0.72 },
-    { x: -0.08, y: 1.05, z: -0.12, s: 0.7 },
-  ];
-  clusters.forEach((cluster, index) => {
-    const leaves = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(1, 1),
-      material(greens[(index + Math.floor(phase * 10)) % greens.length])
-    );
-    leaves.position.set(cluster.x, cluster.y, cluster.z);
-    leaves.scale.set(cluster.s, cluster.s * 0.88, cluster.s);
-    leaves.castShadow = true;
-    crown.add(leaves);
-  });
-  crown.rotation.z = phase * 0.03;
-  tree.add(crown);
-  windParts.push(crown);
-  scene.add(tree);
-  colliders.push({ x, z, radius: 1.05 * scale });
-}
-
-function addCottage(
-  scene: THREE.Scene,
-  x: number,
-  z: number,
-  wallColor: string,
-  roofColor: string,
-  colliders: Collider[]
-): void {
-  const house = new THREE.Group();
-  house.position.set(x, terrainHeight(x, z), z);
-  const walls = new THREE.Mesh(new THREE.BoxGeometry(5.4, 3.2, 4.5), material(wallColor));
-  walls.position.y = 1.62;
-  walls.castShadow = true;
-  walls.receiveShadow = true;
-  house.add(walls);
-
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(4.35, 2.5, 4), material(roofColor));
-  roof.position.y = 4.32;
-  roof.rotation.y = Math.PI / 4;
-  roof.castShadow = true;
-  house.add(roof);
-
-  const door = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.8, 0.12), material('#68452f'));
-  door.position.set(0, 0.92, -2.3);
-  house.add(door);
-
-  const doorKnob = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8), material('#dcae55', 0.48));
-  doorKnob.position.set(0.28, 0.94, -2.39);
-  house.add(doorKnob);
-
-  [-1.65, 1.65].forEach((windowX) => {
-    const windowFrame = new THREE.Mesh(
-      new THREE.BoxGeometry(0.88, 0.9, 0.14),
-      material('#77563a')
-    );
-    windowFrame.position.set(windowX, 2.05, -2.31);
-    house.add(windowFrame);
-    const glass = new THREE.Mesh(
-      new THREE.BoxGeometry(0.63, 0.65, 0.04),
-      new THREE.MeshStandardMaterial({
-        color: '#a8c4bb',
-        emissive: '#526f5c',
-        emissiveIntensity: 0.16,
-        roughness: 0.3,
-      })
-    );
-    glass.position.set(windowX, 2.05, -2.4);
-    house.add(glass);
-  });
-
-  const chimney = new THREE.Mesh(
-    new THREE.BoxGeometry(0.7, 1.6, 0.7),
-    material('#9b7652')
-  );
-  chimney.position.set(1.45, 4.25, 0.25);
-  chimney.castShadow = true;
-  house.add(chimney);
-  scene.add(house);
-  colliders.push({ x, z, radius: 3.4 });
 }
 
 function addBellTower(scene: THREE.Scene, x: number, z: number, colliders: Collider[]): THREE.Mesh {
