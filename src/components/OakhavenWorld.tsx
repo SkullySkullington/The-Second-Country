@@ -6,6 +6,7 @@ import { sound } from '../game/audio';
 import { OakhavenProgress } from '../game/types';
 import { canRingOakhavenBell, getOakhavenObjective } from '../game/world/oakhavenQuest';
 import { getOakhavenCameraTargets } from '../game/world/oakhavenCamera';
+import { stripHorizontalRootMotion } from '../game/world/oakhavenAnimation';
 import {
   isWalkableWorldPosition,
   isWithinWorldInteractionRange,
@@ -978,6 +979,12 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
         playerMixer = new THREE.AnimationMixer(gltf.scene);
         gltf.animations.forEach((clip) => {
           const name = clip.name.trim().toLowerCase();
+          if (['walk', 'run'].includes(name)) {
+            const strippedTracks = stripHorizontalRootMotion(clip, gltf.scene);
+            if (strippedTracks > 0) {
+              console.debug(`[Oakhaven] Removed ${strippedTracks} horizontal root-motion track(s) from Linden ${name}.`);
+            }
+          }
           const action = playerMixer!.clipAction(clip);
           const isLocomotion = ['idle', 'walk', 'run'].includes(name);
           action.setLoop(isLocomotion ? THREE.LoopRepeat : THREE.LoopOnce, isLocomotion ? Infinity : 1);
@@ -1044,6 +1051,12 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
         brambleMixer = new THREE.AnimationMixer(gltf.scene);
         gltf.animations.forEach((clip) => {
           const name = clip.name.trim().toLowerCase();
+          if (['move', 'run'].includes(name)) {
+            const strippedTracks = stripHorizontalRootMotion(clip, gltf.scene);
+            if (strippedTracks > 0) {
+              console.debug(`[Oakhaven] Removed ${strippedTracks} horizontal root-motion track(s) from Bramble ${name}.`);
+            }
+          }
           const action = brambleMixer!.clipAction(clip);
           const isLocomotion = ['idle', 'move', 'run'].includes(name);
           action.setLoop(isLocomotion ? THREE.LoopRepeat : THREE.LoopOnce, isLocomotion ? Infinity : 1);
@@ -1162,12 +1175,21 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
       initialCameraPose.lookAt.z
     );
     const cameraLookTargetDesired = new THREE.Vector3();
-    const cameraDirection = new THREE.Vector3(0, 0, -1);
-    const desiredCameraDirection = new THREE.Vector3(0, 0, -1);
+    // Keep the world/camera compass stable: the camera follows Linden's
+    // position, but its ground-plane heading does not rotate under the controls.
+    // This makes W/A/S/D map consistently to the same on-screen axes.
+    const initialGroundHeading = {
+      x: initialCameraPose.lookAt.x - initialCameraPose.position.x,
+      z: initialCameraPose.lookAt.z - initialCameraPose.position.z,
+    };
+    const cameraHeadingLength = Math.hypot(initialGroundHeading.x, initialGroundHeading.z) || 1;
+    const cameraDirection = new THREE.Vector3(
+      initialGroundHeading.x / cameraHeadingLength,
+      0,
+      initialGroundHeading.z / cameraHeadingLength
+    );
+    const inputHeadingForward = new THREE.Vector2(cameraDirection.x, cameraDirection.z);
     const movement = new THREE.Vector3();
-    const cameraForwardForInput = new THREE.Vector3();
-    const inputHeadingForward = new THREE.Vector2(0, -1);
-    let inputHeadingCaptured = false;
     const clock = new THREE.Clock();
 
     const animate = () => {
@@ -1178,23 +1200,9 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
       const sideInput = Number(keys.has('d') || keys.has('arrowright')) - Number(keys.has('a') || keys.has('arrowleft'));
       const hasDirectionalInput = forwardInput !== 0 || sideInput !== 0;
 
-      // Capture the camera's horizontal view heading once per movement burst.
-      // The camera can then follow Linden without feeding its own rotation back
-      // into held WASD input (which would otherwise bend straight movement).
-      if (hasDirectionalInput && !inputHeadingCaptured) {
-        camera.getWorldDirection(cameraForwardForInput);
-        cameraForwardForInput.y = 0;
-        if (cameraForwardForInput.lengthSq() > 0.0001) {
-          cameraForwardForInput.normalize();
-          inputHeadingForward.set(cameraForwardForInput.x, cameraForwardForInput.z);
-        } else {
-          inputHeadingForward.set(cameraDirection.x, cameraDirection.z).normalize();
-        }
-        inputHeadingCaptured = true;
-      } else if (!hasDirectionalInput) {
-        inputHeadingCaptured = false;
-      }
-
+      // Recalculate the full input vector every frame against the same stable
+      // ground-plane axes. Changing W to A, D, or a diagonal never reuses an
+      // old key-burst heading and never follows the camera's changing yaw.
       const direction = hasDirectionalInput
         ? getCameraRelativeWorldDirection(forwardInput, sideInput, {
             x: inputHeadingForward.x,
@@ -1262,7 +1270,6 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
           actualPlayerSpeed = movedDistance / Math.max(delta, 0.0001);
           player.root.position.y = terrainHeight(player.root.position.x, player.root.position.z);
           player.root.rotation.y = Math.atan2(movedX, movedZ);
-          desiredCameraDirection.set(movedX, 0, movedZ).normalize();
         } else if (hasTarget) {
           // Do not keep a walk cycle playing against an unreachable click target.
           hasTarget = false;
@@ -1369,10 +1376,6 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
         if (cloud.position.x > 45) cloud.position.x = -45;
       });
 
-      cameraDirection.lerp(
-        desiredCameraDirection,
-        1 - Math.exp(-delta * 2.4)
-      ).normalize();
       const cameraPose = getOakhavenCameraTargets(
         player.root.position,
         { x: cameraDirection.x, z: cameraDirection.z }
