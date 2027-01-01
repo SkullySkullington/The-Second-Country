@@ -24,6 +24,19 @@ npm run dev
 
 Vite serves the app at http://localhost:3000.
 
+## Play online with GitHub Pages
+
+The intended game URL is:
+
+**https://skullyskullington.github.io/The-Second-Country/**
+
+One repository setting is required before the first publish:
+
+1. Open [Repository Settings → Pages](https://github.com/SkullySkullington/The-Second-Country/settings/pages).
+2. Under **Build and deployment**, set **Source** to **GitHub Actions**.
+3. The **Deploy GitHub Pages** workflow publishes the current preview branch and will also publish main after changes are merged there.
+
+The workflow runs the tests and TypeScript check, builds with the repository subpath configured, and deploys the dist artifact. Until the Pages source is enabled, the build succeeds but GitHub rejects the publish step because the Pages site does not exist yet.
 ## Controls in the Oakhaven 3D World
 
 | Input | Action |
