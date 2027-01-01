@@ -9,7 +9,8 @@ import { getOakhavenCameraTargets } from '../game/world/oakhavenCamera';
 import {
   isWalkableWorldPosition,
   isWithinWorldInteractionRange,
-  normalizeWorldDirection,
+  getCameraRelativeWorldDirection,
+  getMoveToDirection,
 } from '../game/world/oakhavenMovement';
 
 interface OakhavenWorldProps {
@@ -706,6 +707,7 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
     renderer.domElement.className = 'absolute inset-0 h-full w-full outline-none';
     renderer.domElement.setAttribute('aria-label', 'Three-dimensional Oakhaven meadow. Use WASD or arrow keys to walk, click the ground to move, and press E near Elder Mara to speak.');
     renderer.domElement.tabIndex = 0;
+    renderer.domElement.style.touchAction = 'none';
     host.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
@@ -977,12 +979,9 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
         gltf.animations.forEach((clip) => {
           const name = clip.name.trim().toLowerCase();
           const action = playerMixer!.clipAction(clip);
-          if (['idle', 'walk', 'run'].includes(name)) {
-            action.setLoop(THREE.LoopRepeat, Infinity);
-
-            action.setLoop(THREE.LoopOnce, 1);
-            action.clampWhenFinished = true;
-          }
+          const isLocomotion = ['idle', 'walk', 'run'].includes(name);
+          action.setLoop(isLocomotion ? THREE.LoopRepeat : THREE.LoopOnce, isLocomotion ? Infinity : 1);
+          action.clampWhenFinished = !isLocomotion;
           playerActions.set(name, action);
         });
         playPlayerAnimation('idle');
@@ -1046,12 +1045,9 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
         gltf.animations.forEach((clip) => {
           const name = clip.name.trim().toLowerCase();
           const action = brambleMixer!.clipAction(clip);
-          if (['idle', 'move', 'run'].includes(name)) {
-            action.setLoop(THREE.LoopRepeat, Infinity);
-
-            action.setLoop(THREE.LoopOnce, 1);
-            action.clampWhenFinished = true;
-          }
+          const isLocomotion = ['idle', 'move', 'run'].includes(name);
+          action.setLoop(isLocomotion ? THREE.LoopRepeat : THREE.LoopOnce, isLocomotion ? Infinity : 1);
+          action.clampWhenFinished = !isLocomotion;
           brambleActions.set(name, action);
         });
         playBrambleAnimation('idle');
@@ -1090,7 +1086,8 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
     let frame = 0;
 
     const handlePointerDown = (event: PointerEvent) => {
-      if (dialogueRef.current) return;
+      if (dialogueRef.current || event.button !== 0 || event.isPrimary === false) return;
+      event.preventDefault();
       const rect = renderer.domElement.getBoundingClientRect();
       pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
@@ -1168,6 +1165,9 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
     const cameraDirection = new THREE.Vector3(0, 0, -1);
     const desiredCameraDirection = new THREE.Vector3(0, 0, -1);
     const movement = new THREE.Vector3();
+    const cameraForwardForInput = new THREE.Vector3();
+    const inputHeadingForward = new THREE.Vector2(0, -1);
+    let inputHeadingCaptured = false;
     const clock = new THREE.Clock();
 
     const animate = () => {
@@ -1176,61 +1176,152 @@ export function OakhavenWorld({ progress, onUpdateProgress, onClose }: OakhavenW
       worldTime += delta;
       const forwardInput = Number(keys.has('w') || keys.has('arrowup')) - Number(keys.has('s') || keys.has('arrowdown'));
       const sideInput = Number(keys.has('d') || keys.has('arrowright')) - Number(keys.has('a') || keys.has('arrowleft'));
-      const direction = normalizeWorldDirection(sideInput, -forwardInput);
+      const hasDirectionalInput = forwardInput !== 0 || sideInput !== 0;
+
+      // Capture the camera's horizontal view heading once per movement burst.
+      // The camera can then follow Linden without feeding its own rotation back
+      // into held WASD input (which would otherwise bend straight movement).
+      if (hasDirectionalInput && !inputHeadingCaptured) {
+        camera.getWorldDirection(cameraForwardForInput);
+        cameraForwardForInput.y = 0;
+        if (cameraForwardForInput.lengthSq() > 0.0001) {
+          cameraForwardForInput.normalize();
+          inputHeadingForward.set(cameraForwardForInput.x, cameraForwardForInput.z);
+        } else {
+          inputHeadingForward.set(cameraDirection.x, cameraDirection.z).normalize();
+        }
+        inputHeadingCaptured = true;
+      } else if (!hasDirectionalInput) {
+        inputHeadingCaptured = false;
+      }
+
+      const direction = hasDirectionalInput
+        ? getCameraRelativeWorldDirection(forwardInput, sideInput, {
+            x: inputHeadingForward.x,
+            z: inputHeadingForward.y,
+          })
+        : { x: 0, z: 0 };
       movement.set(direction.x, 0, direction.z);
-      if (movement.lengthSq() > 0) {
+      if (hasDirectionalInput) {
         hasTarget = false;
         targetMarker.visible = false;
       }
 
-      let walking = movement.lengthSq() > 0;
+      const sprinting = keys.has('shift');
+      const walkSpeed = 3.35;
+      const runSpeed = 5.55;
+      const moveSpeed = sprinting ? runSpeed : walkSpeed;
       let desired = movement.clone();
-      if (!walking && hasTarget) {
-        desired.set(targetPoint.x - player.root.position.x, 0, targetPoint.z - player.root.position.z);
-        if (desired.length() < 0.42) {
+      let requestedMovement = hasDirectionalInput;
+      let targetDistance = Number.POSITIVE_INFINITY;
+
+      if (!hasDirectionalInput && hasTarget) {
+        const targetDirection = getMoveToDirection(
+          player.root.position.x,
+          player.root.position.z,
+          targetPoint.x,
+          targetPoint.z
+        );
+        desired.set(targetDirection.x, 0, targetDirection.z);
+        targetDistance = Math.hypot(
+          targetPoint.x - player.root.position.x,
+          targetPoint.z - player.root.position.z
+        );
+        requestedMovement = desired.lengthSq() > 0;
+        if (!requestedMovement) {
           hasTarget = false;
           targetMarker.visible = false;
-
-          desired.normalize();
-          walking = true;
         }
       }
 
-      if (walking && !dialogueRef.current) {
-        const sprinting = keys.has('shift');
-        const speed = sprinting ? 7.0 : 4.5;
-        const stepX = desired.x * speed * delta;
-        const stepZ = desired.z * speed * delta;
-        const nextX = player.root.position.x + stepX;
-        const nextZ = player.root.position.z + stepZ;
-        if (isWalkableWorldPosition(nextX, player.root.position.z, colliders)) player.root.position.x = nextX;
-        if (isWalkableWorldPosition(player.root.position.x, nextZ, colliders)) player.root.position.z = nextZ;
-        player.root.position.y = terrainHeight(player.root.position.x, player.root.position.z);
-        // The imported Linden GLB faces +Z, unlike the old procedural rig.
-        player.root.rotation.y = Math.atan2(desired.x, desired.z);
-        desiredCameraDirection.set(desired.x, 0, desired.z).normalize();
+      let playerMoved = false;
+      let actualPlayerSpeed = 0;
+      if (requestedMovement && !dialogueRef.current) {
+        const travelDistance = hasTarget
+          ? Math.min(moveSpeed * delta, targetDistance)
+          : moveSpeed * delta;
+        const previousX = player.root.position.x;
+        const previousZ = player.root.position.z;
+        const nextX = previousX + desired.x * travelDistance;
+        const nextZ = previousZ + desired.z * travelDistance;
 
+        // Resolve each axis independently so the player can slide around
+        // the edge of a collider instead of sticking on its corner.
+        if (isWalkableWorldPosition(nextX, previousZ, colliders)) {
+          player.root.position.x = nextX;
+        }
+        if (isWalkableWorldPosition(player.root.position.x, nextZ, colliders)) {
+          player.root.position.z = nextZ;
+        }
+
+        const movedX = player.root.position.x - previousX;
+        const movedZ = player.root.position.z - previousZ;
+        const movedDistance = Math.hypot(movedX, movedZ);
+        if (movedDistance > 0.0005) {
+          playerMoved = true;
+          actualPlayerSpeed = movedDistance / Math.max(delta, 0.0001);
+          player.root.position.y = terrainHeight(player.root.position.x, player.root.position.z);
+          player.root.rotation.y = Math.atan2(movedX, movedZ);
+          desiredCameraDirection.set(movedX, 0, movedZ).normalize();
+        } else if (hasTarget) {
+          // Do not keep a walk cycle playing against an unreachable click target.
+          hasTarget = false;
+          targetMarker.visible = false;
+        }
+
+        if (
+          hasTarget &&
+          Math.hypot(targetPoint.x - player.root.position.x, targetPoint.z - player.root.position.z) <= 0.45
+        ) {
+          hasTarget = false;
+          targetMarker.visible = false;
+        }
       }
 
-      const desiredAnimation = walking && !dialogueRef.current
-        ? (keys.has('shift') ? 'run' : 'walk')
+      const desiredAnimation = playerMoved
+        ? (sprinting ? 'run' : 'walk')
         : 'idle';
       playPlayerAnimation(desiredAnimation);
+      if (playerMoved) {
+        const nominalAnimationSpeed = sprinting ? runSpeed : walkSpeed;
+        playerActions.get(desiredAnimation)?.setEffectiveTimeScale(
+          THREE.MathUtils.clamp(actualPlayerSpeed / nominalAnimationSpeed, 0.7, 1.3)
+        );
+      }
       playerMixer?.update(delta);
 
-      // Bramble follows on Linden's left, using the real companion locomotion clips.
+      // Bramble follows at a bounded walking/running speed instead of using
+      // exponential position lerp, so the companion's feet stay in sync.
       const companionOffset = new THREE.Vector3(1.15, 0, -1.35).applyAxisAngle(
         new THREE.Vector3(0, 1, 0),
         player.root.rotation.y
       );
       const companionTarget = player.root.position.clone().add(companionOffset);
       companionTarget.y = terrainHeight(companionTarget.x, companionTarget.z);
-      const companionDistance = bramble.root.position.distanceTo(companionTarget);
-      const companionMoving = companionDistance > 0.18 && !dialogueRef.current;
-      playBrambleAnimation(
-        companionMoving ? (keys.has('shift') ? 'run' : 'move') : 'idle'
-      );
-      bramble.root.position.lerp(companionTarget, 1 - Math.pow(0.0005, delta));
+      const companionDx = companionTarget.x - bramble.root.position.x;
+      const companionDz = companionTarget.z - bramble.root.position.z;
+      const companionDistance = Math.hypot(companionDx, companionDz);
+      const companionRunning = companionDistance > 3.5;
+      const companionFollowSpeed = companionRunning ? 5.7 : 3.35;
+      const companionTravel = !dialogueRef.current && companionDistance > 0.12
+        ? Math.min(companionFollowSpeed * delta, companionDistance)
+        : 0;
+      if (companionTravel > 0) {
+        bramble.root.position.x += (companionDx / companionDistance) * companionTravel;
+        bramble.root.position.z += (companionDz / companionDistance) * companionTravel;
+        bramble.root.position.y = terrainHeight(bramble.root.position.x, bramble.root.position.z);
+      }
+      const companionMoving = companionTravel > 0.0005;
+      const companionAnimation = companionMoving
+        ? (companionRunning ? 'run' : 'move')
+        : 'idle';
+      playBrambleAnimation(companionAnimation);
+      if (companionMoving) {
+        const companionNominalSpeed = companionRunning ? 5.7 : 3.35;
+        brambleActions.get(companionAnimation)?.setEffectiveTimeScale(
+          THREE.MathUtils.clamp((companionTravel / Math.max(delta, 0.0001)) / companionNominalSpeed, 0.7, 1.3)
+        );
+      }
       bramble.root.rotation.y = player.root.rotation.y;
       brambleMixer?.update(delta);
 
